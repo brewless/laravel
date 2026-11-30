@@ -62,4 +62,13 @@ interface EdgeApi
      * @throws EdgeException
      */
     public function redirectsNow(array $rules): ?string;
+
+    /**
+     * What Brewless knows of publishing for this environment: whether it is on, the last publish, the
+     * addresses published lately and the number of redirects. Kept for 30 seconds, so a dashboard that
+     * polls does not ask Brewless each time. Null when the environment has no edge key.
+     *
+     * @throws EdgeException when Brewless refuses (EdgeRefused, EdgeUnavailable on 403) or cannot be reached (EdgeUnreachable)
+     */
+    public function status(): ?EdgeStatus;
 }

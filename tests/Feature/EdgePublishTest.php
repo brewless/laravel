@@ -6,7 +6,10 @@ use Brewless\Laravel\Edge\Edge as EdgeService;
 use Brewless\Laravel\Edge\EdgeApi;
 use Brewless\Laravel\Edge\EdgeClient;
 use Brewless\Laravel\Edge\EdgeException;
+use Brewless\Laravel\Edge\EdgeLastPublish;
+use Brewless\Laravel\Edge\EdgePublication;
 use Brewless\Laravel\Edge\EdgeRefused;
+use Brewless\Laravel\Edge\EdgeStatus;
 use Brewless\Laravel\Edge\EdgeUnavailable;
 use Brewless\Laravel\Edge\EdgeUnreachable;
 use Brewless\Laravel\Edge\FakeEdge;
@@ -19,6 +22,7 @@ use Carbon\CarbonImmutable;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -381,4 +385,153 @@ test('the fake asserts nothing published and the redirects sent', function (): v
     expect(fn () => $fake->assertRedirects(['/old' => '/other']))->toThrow(AssertionFailedError::class)
         ->and(fn () => $fake->assertNoRedirects())->toThrow(AssertionFailedError::class)
         ->and(fn () => Edge::redirects(['old' => '/new']))->toThrow(EdgeException::class);
+});
+
+/**
+ * @return array{data: array<string, mixed>}
+ */
+function edgeStatusAnswer(array $changes = []): array
+{
+    return ['data' => [...[
+        'publish' => true,
+        'keep_pages' => true,
+        'search' => false,
+        'redirects' => 12,
+        'waiting' => 1,
+        'last' => ['at' => '2026-11-30T18:00:00+00:00', 'status' => 'succeeded', 'published' => 3, 'removed' => 1, 'not_kept' => 0, 'failed' => 0],
+        'recent' => [
+            ['path' => '/blog/new', 'outcome' => null, 'reason' => 'post.saved', 'at' => '2026-11-30T18:01:00+00:00'],
+            ['path' => '/blog/old', 'outcome' => 'removed', 'reason' => 'post.saved', 'at' => '2026-11-30T18:00:00+00:00'],
+        ],
+    ], ...$changes]];
+}
+
+test('the status is a signed GET over an empty body', function (): void {
+    Carbon::setTestNow(CarbonImmutable::createFromTimestamp(1793000000));
+    Http::fake(['acme.brewless.eu/*' => Http::response(edgeStatusAnswer())]);
+
+    Edge::status();
+
+    Http::assertSent(static function (Request $request): bool {
+        $expected = hash_hmac('sha256', "GET\n/api/runtime/edge/status\n1793000000\n".hash('sha256', ''), EDGE_KEY);
+
+        return $request->method() === 'GET'
+            && $request->url() === 'https://acme.brewless.eu/api/runtime/edge/status'
+            && $request->body() === ''
+            && $request->header('Accept') === ['application/json']
+            && $request->header('X-Brewless-Environment') === [EDGE_ENVIRONMENT]
+            && $request->header('X-Brewless-Timestamp') === ['1793000000']
+            && $request->header('X-Brewless-Signature') === [$expected]
+            && ! str_contains(json_encode($request->headers()), EDGE_KEY);
+    });
+});
+
+test('the status is read into objects', function (): void {
+    Http::fake(['acme.brewless.eu/*' => Http::response(edgeStatusAnswer())]);
+
+    $status = Edge::status();
+
+    expect($status)->toBeInstanceOf(EdgeStatus::class)
+        ->and($status->publish)->toBeTrue()
+        ->and($status->keepPages)->toBeTrue()
+        ->and($status->search)->toBeFalse()
+        ->and($status->redirects)->toBe(12)
+        ->and($status->waiting)->toBe(1)
+        ->and($status->last)->toBeInstanceOf(EdgeLastPublish::class)
+        ->and($status->last->at?->toIso8601String())->toBe('2026-11-30T18:00:00+00:00')
+        ->and($status->last->status)->toBe(EdgeLastPublish::SUCCEEDED)
+        ->and($status->last->isRunning())->toBeFalse()
+        ->and([$status->last->published, $status->last->removed, $status->last->notKept, $status->last->failed])->toBe([3, 1, 0, 0])
+        ->and($status->recent)->toHaveCount(2)
+        ->and($status->recent[0])->toBeInstanceOf(EdgePublication::class)
+        ->and($status->recent[0]->path)->toBe('/blog/new')
+        ->and($status->recent[0]->isWaiting())->toBeTrue()
+        ->and($status->recent[0]->reason)->toBe('post.saved')
+        ->and($status->recent[1]->outcome)->toBe(EdgePublication::REMOVED)
+        ->and($status->toArray())->toBe(edgeStatusAnswer()['data']);
+});
+
+test('an environment that never published has no last publish', function (): void {
+    Http::fake(['acme.brewless.eu/*' => Http::response(edgeStatusAnswer(['publish' => false, 'last' => null, 'recent' => [], 'redirects' => 0]))]);
+
+    $status = Edge::status();
+
+    expect($status->publish)->toBeFalse()
+        ->and($status->last)->toBeNull()
+        ->and($status->recent)->toBe([]);
+});
+
+test('without the edge key the status is null and nothing is sent', function (): void {
+    config(['brewless.edge_publish.key' => null]);
+
+    expect(Edge::status())->toBeNull();
+
+    Http::assertNothingSent();
+});
+
+test('the status is kept for 30 seconds per environment, as an array', function (): void {
+    Carbon::setTestNow(CarbonImmutable::createFromTimestamp(1793000000));
+    Http::fake(['acme.brewless.eu/*' => Http::sequence()
+        ->push(edgeStatusAnswer(['redirects' => 1]))
+        ->push(edgeStatusAnswer(['redirects' => 2]))
+        ->push(edgeStatusAnswer(['redirects' => 3]))]);
+
+    expect(Edge::status()->redirects)->toBe(1)
+        ->and(Edge::status()->redirects)->toBe(1)
+        ->and(Cache::get('brewless:edge-status:'.EDGE_ENVIRONMENT))->toBeArray();
+
+    Http::assertSentCount(1);
+
+    Carbon::setTestNow(CarbonImmutable::createFromTimestamp(1793000031));
+
+    expect(Edge::status()->redirects)->toBe(2);
+
+    config(['brewless.edge_publish.environment' => '01k9otherenvironment0000001']);
+
+    expect(resolve(EdgeApi::class)->status()->redirects)->toBe(3);
+
+    Http::assertSentCount(3);
+});
+
+test('a status Brewless refuses throws, and nothing is kept', function (int $status, string $exception): void {
+    Sleep::fake();
+    Http::fake(['acme.brewless.eu/*' => Http::response(['message' => 'No.'], $status)]);
+
+    expect(fn () => Edge::status())->toThrow($exception);
+    expect(Cache::has('brewless:edge-status:'.EDGE_ENVIRONMENT))->toBeFalse();
+})->with([
+    'signature' => [401, EdgeRefused::class],
+    'switched off' => [403, EdgeUnavailable::class],
+    'throttled' => [429, EdgeUnreachable::class],
+    'down' => [503, EdgeUnreachable::class],
+]);
+
+test('Brewless busy is asked again before the status gives up', function (): void {
+    Sleep::fake();
+    Http::fake(['acme.brewless.eu/*' => Http::sequence()->push([], 503)->push([], 429)->push(edgeStatusAnswer())]);
+
+    expect(Edge::status()->redirects)->toBe(12);
+
+    Http::assertSentCount(3);
+});
+
+test('an answer without the status is not taken', function (): void {
+    Http::fake(['acme.brewless.eu/*' => Http::response(['data' => ['redirects' => 1]])]);
+
+    expect(fn () => Edge::status())->toThrow(EdgeException::class, 'without');
+});
+
+test('the fake gives the status it was told', function (): void {
+    $fake = Edge::fake();
+
+    expect(Edge::status())->toBeInstanceOf(EdgeStatus::class)
+        ->and(Edge::status()->publish)->toBeTrue()
+        ->and(Edge::status()->last)->toBeNull();
+
+    $fake->withStatus(edgeStatusAnswer(['waiting' => 4])['data']);
+
+    expect(Edge::status()->waiting)->toBe(4)
+        ->and($fake->withStatus(new EdgeStatus(false, false, false, 0, 0, null, []))->status()->publish)->toBeFalse();
+
+    Http::assertNothingSent();
 });

@@ -793,6 +793,30 @@ The file is read and checked in every environment, also one without the
 edge key, so a broken line stops the release in test before it reaches
 production. `brewless:redirects --clear` removes every redirect.
 
+### What became of it
+
+`Edge::status()` reads what Brewless knows of publishing for the
+environment, for a dashboard in the application (brewless/filament's widget
+uses it). It is `null` without `BREWLESS_EDGE_KEY`.
+
+```php
+$status = Edge::status();
+
+$status->publish;          // brewless.yml says `edge: { publish: true }`
+$status->keepPages;        // `edge.keep_pages`
+$status->search;           // `edge.search`
+$status->redirects;        // how many redirects the edge keeps
+$status->waiting;          // addresses asked for that have no outcome yet
+$status->last;             // EdgeLastPublish or null: at, status, published, removed, notKept, failed
+$status->recent;           // the last 20 EdgePublication: path, outcome (null while waiting), reason, at
+```
+
+It is a signed `GET /api/runtime/edge/status`. The answer is kept in the
+application's cache for 30 seconds per environment, so a dashboard that
+polls does not ask Brewless each time; the cache holds it as an array. A
+refusal or Brewless out of reach throws, as `publishNow()` does, and is not
+kept.
+
 ### When Brewless cannot be reached
 
 - **Without `BREWLESS_EDGE_KEY`** (a laptop, the tests, an environment that
@@ -823,6 +847,8 @@ $edge->assertNotPublished('/drafts/hello');
 $edge->assertNothingPublished();
 $edge->assertRedirects(['/old' => '/new']);            // the last set sent, or fn (array $rules): bool
 $edge->assertNoRedirects();
+
+$edge->withStatus(['publish' => true, 'redirects' => 3, 'recent' => []]);   // what Edge::status() gives
 ```
 
 ### Mail

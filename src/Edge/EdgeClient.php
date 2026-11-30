@@ -16,7 +16,8 @@ use SensitiveParameter;
 /**
  * Sends pages and redirects to the edge through Brewless: `POST
  * /api/runtime/edge/publish` with up to 100 paths, and `PUT
- * /api/runtime/edge/redirects` with the whole set of redirects. Brewless
+ * /api/runtime/edge/redirects` with the whole set of redirects. `GET
+ * /api/runtime/edge/status` reads back what became of them. Brewless
  * renders nothing itself; it fetches each page from the application and puts
  * it at the edge, in an operation of its own. Only when brewless.yml says
  * `edge: { publish: true }` for the environment, which gives every container
@@ -24,7 +25,7 @@ use SensitiveParameter;
  *
  * Signed as the capacity client signs (CapacityClient::signature()): an
  * HMAC-SHA256 over the method, the path, the time and the SHA-256 of the
- * body. The key itself is never sent, logged or put in an exception.
+ * body (an empty body for the status). The key itself is never sent, logged or put in an exception.
  *
  * Brewless out of reach, busy (5xx) or throttling (429) is tried again after
  * half a second, a second and two seconds, each time signed anew: Brewless
@@ -39,6 +40,8 @@ final readonly class EdgeClient
     public const string PUBLISH_PATH = '/api/runtime/edge/publish';
 
     public const string REDIRECTS_PATH = '/api/runtime/edge/redirects';
+
+    public const string STATUS_PATH = '/api/runtime/edge/status';
 
     /** Paths Brewless takes in one request. */
     public const int MAX_PATHS = 100;
@@ -66,6 +69,12 @@ final readonly class EdgeClient
         return $this->url !== null && $this->url !== '' && $this->environment !== null && $this->environment !== '' && $this->key !== null && $this->key !== '';
     }
 
+    /** The environment the key belongs to; null without one. */
+    public function environment(): ?string
+    {
+        return $this->environment !== null && $this->environment !== '' ? $this->environment : null;
+    }
+
     /**
      * Ask Brewless to publish these paths, as they are given: 1 to 100, each a path starting with / or an
      * https:// URL on one of the environment's own hostnames, without a query. Gives the id of the operation.
@@ -80,7 +89,7 @@ final readonly class EdgeClient
             throw EdgeException::tooManyPaths(count($paths));
         }
 
-        return $this->send('POST', self::PUBLISH_PATH, array_filter(['paths' => $paths, 'reason' => $reason], static fn (mixed $value): bool => $value !== null));
+        return $this->operation($this->send('POST', self::PUBLISH_PATH, array_filter(['paths' => $paths, 'reason' => $reason], static fn (mixed $value): bool => $value !== null)));
     }
 
     /**
@@ -96,22 +105,37 @@ final readonly class EdgeClient
             throw EdgeException::tooManyRedirects(count($rules));
         }
 
-        return $this->send('PUT', self::REDIRECTS_PATH, ['redirects' => $rules]);
+        return $this->operation($this->send('PUT', self::REDIRECTS_PATH, ['redirects' => $rules]));
     }
 
     /**
-     * @param  array<string, mixed>  $payload
+     * What Brewless knows of publishing for this environment: whether it is on, the last publish, the
+     * addresses published lately and how many redirects the edge keeps. A signed GET without a body.
      *
      * @throws EdgeException
      */
-    private function send(string $method, string $path, array $payload): string
+    public function status(): EdgeStatus
+    {
+        $response = $this->send('GET', self::STATUS_PATH);
+        $this->refuse($response);
+        $data = $response->json('data');
+
+        return is_array($data) ? EdgeStatus::fromAnswer($data, $response->status()) : throw EdgeException::unexpectedAnswer($response->status());
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $payload  sent as JSON; null sends no body (and signs an empty one)
+     *
+     * @throws EdgeException
+     */
+    private function send(string $method, string $path, ?array $payload = null): Response
     {
         if (! $this->configured()) {
             throw EdgeUnavailable::notConfigured();
         }
 
         try {
-            $body = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            $body = $payload === null ? '' : json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         } catch (JsonException $exception) {
             throw EdgeException::unwritable($exception->getMessage());
         }
@@ -128,7 +152,7 @@ final readonly class EdgeClient
             $failure = null;
 
             try {
-                $response = $this->http
+                $request = $this->http
                     ->timeout($this->timeout)
                     ->connectTimeout($this->connectTimeout)
                     ->acceptJson()
@@ -136,12 +160,16 @@ final readonly class EdgeClient
                         'X-Brewless-Environment' => (string) $this->environment,
                         'X-Brewless-Timestamp' => (string) $timestamp,
                         'X-Brewless-Signature' => CapacityClient::signature($method, $path, (string) $timestamp, $body, (string) $this->key),
-                    ])
-                    ->withBody($body, 'application/json')
-                    ->send($method, $url);
+                    ]);
+
+                if ($payload !== null) {
+                    $request = $request->withBody($body, 'application/json');
+                }
+
+                $response = $request->send($method, $url);
 
                 if (! $response->serverError() && $response->status() !== 429) {
-                    return $this->operation($response);
+                    return $response;
                 }
 
                 $reason = 'it answered '.$response->status();
@@ -163,6 +191,24 @@ final readonly class EdgeClient
      */
     private function operation(Response $response): string
     {
+        $this->refuse($response);
+
+        $operation = $response->json('data.operation');
+
+        return is_string($operation) && $operation !== '' ? $operation : throw EdgeException::unexpectedAnswer($response->status());
+    }
+
+    /**
+     * Throws for an answer that says no: 403 publishing switched off, any other failure a refusal.
+     *
+     * @throws EdgeException
+     */
+    private function refuse(Response $response): void
+    {
+        if ($response->successful()) {
+            return;
+        }
+
         $message = $response->json('message');
         $message = is_string($message) ? $message : null;
 
@@ -170,14 +216,8 @@ final readonly class EdgeClient
             throw EdgeUnavailable::switchedOff($message);
         }
 
-        if (! $response->successful()) {
-            $errors = $response->json('errors');
+        $errors = $response->json('errors');
 
-            throw EdgeRefused::answered($response->status(), $message, is_array($errors) ? $errors : []);
-        }
-
-        $operation = $response->json('data.operation');
-
-        return is_string($operation) && $operation !== '' ? $operation : throw EdgeException::unexpectedAnswer($response->status());
+        throw EdgeRefused::answered($response->status(), $message, is_array($errors) ? $errors : []);
     }
 }

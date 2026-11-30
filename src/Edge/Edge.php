@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace Brewless\Laravel\Edge;
 
 use Illuminate\Contracts\Bus\Dispatcher;
+use Illuminate\Contracts\Cache\Repository;
 
 /**
  * Publishing to the edge from the application, behind the Edge facade. It
  * puts what it is given in the shape Brewless takes (one path once, no
  * query, at most 100 per request) and hands the sending to a queued job, so a
  * save never waits on Brewless and never fails because of it.
+ *
+ * The status is read from Brewless at most every 30 seconds per environment:
+ * a dashboard that polls asks the cache, not Brewless. The cache keeps the
+ * answer as an array, never as an object.
  *
  * The rules for what is a path and what is a redirect are here, as static
  * functions, so the fake checks exactly what the real one checks.
@@ -23,7 +28,10 @@ final readonly class Edge implements EdgeApi
     /** The longest reason Brewless keeps with an operation. */
     public const int MAX_REASON = 100;
 
-    public function __construct(private EdgeClient $client, private Dispatcher $bus) {}
+    /** Seconds the status is kept before Brewless is asked again. */
+    public const int STATUS_SECONDS = 30;
+
+    public function __construct(private EdgeClient $client, private Dispatcher $bus, private Repository $cache) {}
 
     public function configured(): bool
     {
@@ -68,6 +76,25 @@ final readonly class Edge implements EdgeApi
         $rules = self::rules($rules);
 
         return $this->configured() ? $this->client->redirects($rules) : null;
+    }
+
+    public function status(): ?EdgeStatus
+    {
+        if (! $this->configured()) {
+            return null;
+        }
+
+        $key = 'brewless:edge-status:'.$this->client->environment();
+        $kept = $this->cache->get($key);
+
+        if (is_array($kept)) {
+            return EdgeStatus::fromAnswer($kept);
+        }
+
+        $status = $this->client->status();
+        $this->cache->put($key, $status->toArray(), self::STATUS_SECONDS);
+
+        return $status;
     }
 
     /**

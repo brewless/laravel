@@ -22,6 +22,13 @@ final class FakeEdge implements EdgeApi
     /** @var list<list<array{from: string, to: string, status: int}>> */
     private array $redirects = [];
 
+    private EdgeStatus $status;
+
+    public function __construct()
+    {
+        $this->status = new EdgeStatus(true, false, false, 0, 0, null, []);
+    }
+
     public function configured(): bool
     {
         return true;
@@ -47,6 +54,25 @@ final class FakeEdge implements EdgeApi
         $this->redirects[] = Edge::rules($rules);
 
         return 'fake-operation-redirects-'.count($this->redirects);
+    }
+
+    /** The status given with withStatus(); publishing on and nothing published before that. */
+    public function status(): EdgeStatus
+    {
+        return $this->status;
+    }
+
+    /**
+     * The status status() gives from now on: an EdgeStatus, or an array in the shape Brewless answers
+     * with (`publish`, `keep_pages`, `search`, `redirects`, `waiting`, `last`, `recent`).
+     *
+     * @param  EdgeStatus|array<array-key, mixed>  $status
+     */
+    public function withStatus(EdgeStatus|array $status): self
+    {
+        $this->status = $status instanceof EdgeStatus ? $status : EdgeStatus::fromAnswer($status);
+
+        return $this;
     }
 
     /**

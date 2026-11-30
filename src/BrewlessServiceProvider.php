@@ -42,6 +42,7 @@ use Illuminate\Cache\Repository;
 use Illuminate\Cache\StorageStore;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Contracts\Filesystem\Factory as Filesystems;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel;
@@ -149,6 +150,7 @@ final class BrewlessServiceProvider extends ServiceProvider
         $this->app->bind(EdgeApi::class, static fn (Application $app): Edge => new Edge(
             $app->make(EdgeClient::class),
             $app->make(Dispatcher::class),
+            $app->make(CacheRepository::class),
         ));
     }
 

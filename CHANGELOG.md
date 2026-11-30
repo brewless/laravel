@@ -3,6 +3,17 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## Unreleased
+
+- **Reading the publishing status.** `Edge::status()` gives an `EdgeStatus` for the environment:
+  whether publishing, keeping pages and search are on, the number of redirects, how many addresses
+  wait, the last publish (`EdgeLastPublish`: time, status and the counts published, removed, not
+  kept and failed) and the 20 most recent addresses with their outcome (`EdgePublication`). It is a
+  signed `GET /api/runtime/edge/status` with an empty body, kept in the cache for 30 seconds per
+  environment (as an array), and `null` without `BREWLESS_EDGE_KEY`. A refusal or Brewless out of
+  reach throws as `publishNow()` does. `Edge::fake()->withStatus()` sets what the fake gives.
+  Classes that implement `EdgeApi` themselves need a `status()` method.
+
 ## 1.13.0 (2026-11-30)
 
 - **Publishing to the edge.** With `edge: { publish: true }` in `brewless.yml` Brewless gives the
