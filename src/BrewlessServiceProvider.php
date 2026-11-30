@@ -7,12 +7,17 @@ namespace Brewless\Laravel;
 use Brewless\Laravel\Cache\LockingStorageStore;
 use Brewless\Laravel\Capacity\CapacityApi;
 use Brewless\Laravel\Capacity\CapacityClient;
+use Brewless\Laravel\Console\PublishCommand;
+use Brewless\Laravel\Console\RedirectsCommand;
 use Brewless\Laravel\Console\SleepCommand;
 use Brewless\Laravel\Console\TinkerLineCommand;
 use Brewless\Laravel\Database\MySqlConnection;
 use Brewless\Laravel\Database\PersistentConnections;
 use Brewless\Laravel\Database\PostgresConnection;
 use Brewless\Laravel\Databases\DatabaseClient;
+use Brewless\Laravel\Edge\Edge;
+use Brewless\Laravel\Edge\EdgeApi;
+use Brewless\Laravel\Edge\EdgeClient;
 use Brewless\Laravel\Http\Controllers\MailEventsController;
 use Brewless\Laravel\Http\Controllers\MalwareFindingsController;
 use Brewless\Laravel\Http\Controllers\OpsController;
@@ -35,6 +40,7 @@ use Closure;
 use Illuminate\Cache\CacheManager;
 use Illuminate\Cache\Repository;
 use Illuminate\Cache\StorageStore;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Filesystem\Factory as Filesystems;
 use Illuminate\Contracts\Foundation\Application;
@@ -128,6 +134,21 @@ final class BrewlessServiceProvider extends ServiceProvider
             $app->make(Filesystems::class),
             $app->make(ScanRequests::class),
             self::setting('brewless.malware.staging_prefix') ?? 'incoming/',
+        ));
+
+        // Publishing to the edge, behind the Edge facade. Read when it is asked for.
+        $this->app->bind(EdgeClient::class, static fn (Application $app): EdgeClient => new EdgeClient(
+            $app->make(Factory::class),
+            self::setting('brewless.edge_publish.url'),
+            self::setting('brewless.edge_publish.environment'),
+            self::setting('brewless.edge_publish.key'),
+            (int) config('brewless.edge_publish.timeout', 10),
+            (int) config('brewless.edge_publish.connect_timeout', 5),
+            array_values(array_map(intval(...), (array) config('brewless.edge_publish.retry_milliseconds', [500, 1000, 2000]))),
+        ));
+        $this->app->bind(EdgeApi::class, static fn (Application $app): Edge => new Edge(
+            $app->make(EdgeClient::class),
+            $app->make(Dispatcher::class),
         ));
     }
 
@@ -301,7 +322,7 @@ final class BrewlessServiceProvider extends ServiceProvider
     {
         $defaults = require __DIR__.'/../config/brewless.php';
 
-        foreach (['ops', 'edge', 'preview', 'queue', 'redis', 'databases', 'capacity', 'malware', 'database', 'mail'] as $section) {
+        foreach (['ops', 'edge', 'preview', 'queue', 'redis', 'databases', 'capacity', 'malware', 'edge_publish', 'database', 'mail'] as $section) {
             config(['brewless.'.$section => array_replace($defaults[$section], (array) config('brewless.'.$section))]);
         }
     }
@@ -313,7 +334,8 @@ final class BrewlessServiceProvider extends ServiceProvider
         // Not behind runningInConsole(): `brewless command` runs a command over HTTP, on the
         // ops route, where that is false. Registering only tells Artisan the name; the command
         // itself is built when it runs.
-        $this->commands([SleepCommand::class]);
+        // The same goes for brewless:redirects and brewless:publish, which run as release commands.
+        $this->commands([SleepCommand::class, PublishCommand::class, RedirectsCommand::class]);
 
         // The tinker `brewless tinker` runs: the value of the last expression is printed. Only with laravel/tinker.
         if (class_exists(TinkerCommand::class)) {

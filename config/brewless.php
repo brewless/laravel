@@ -247,6 +247,29 @@ return [
     ],
 
     /*
+    | Publishing to the edge. With Brewless\Laravel\Facades\Edge the
+    | application asks Brewless to fetch a page and put it at the edge, and
+    | sends its redirects there. Brewless gives every container these three
+    | when brewless.yml says `edge: { publish: true }` for the environment;
+    | without the key nothing is sent. Every request is signed with the key,
+    | which is never sent itself.
+    */
+    'edge_publish' => [
+        'url' => env('BREWLESS_API_URL'),
+        'environment' => env('BREWLESS_ENVIRONMENT'),
+        'key' => env('BREWLESS_EDGE_KEY'),
+
+        // Seconds a request to Brewless may take, and may take to connect.
+        'timeout' => 10,
+        'connect_timeout' => 5,
+
+        // Milliseconds to wait before each new try when Brewless could not be
+        // reached, was busy (5xx) or asked to slow down (429). A queued
+        // publish is tried again later on top of this.
+        'retry_milliseconds' => [500, 1000, 2000],
+    ],
+
+    /*
     | The application's own database. A query whose connection went away, as
     | when the provider restarts the database for maintenance, is tried again
     | for up to this many seconds instead of once (never inside a

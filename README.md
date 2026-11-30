@@ -683,6 +683,148 @@ $antivirus->assertScanRequested('a.png');
 $antivirus->assertNothingRequested();
 ```
 
+### Publishing to the edge
+
+With `edge: { publish: true }` for an environment in `brewless.yml`, Brewless
+gives its containers `BREWLESS_EDGE_KEY`, and the application can ask
+Brewless to put a page at the edge the moment its content changes. Brewless
+fetches the page from the application and keeps it at bunny.net, so visitors
+get it without waking the container, also after the edge would otherwise
+have let it go.
+
+```php
+use Brewless\Laravel\Facades\Edge;
+
+Edge::publish(['/blog/hello', '/blog', 'https://shop.example/sitemap.xml'], reason: 'post.saved');
+```
+
+A path starting with `/` is published on every hostname of the environment;
+a full `https://` URL only on that hostname, which must be one of the
+environment's own. The query is left off (Brewless does not take one), the
+same path twice is sent once, `http://` becomes `https://`, and `null` is
+skipped, so a model without a URL needs no check. Any number of paths: they
+go in parts of 100.
+
+`publish()` hands the paths to a queued job that is sent only after the
+database transaction around it has committed, so Brewless never fetches the
+old content and a save never waits on Brewless. Use a real queue: on the
+`sync` connection the job runs inside the request.
+
+An Eloquent observer:
+
+```php
+use Brewless\Laravel\Facades\Edge;
+
+final class PostObserver
+{
+    public function saved(Post $post): void
+    {
+        Edge::publish([route('posts.show', $post), route('posts.index'), '/'], 'post.saved');
+    }
+
+    public function deleted(Post $post): void
+    {
+        // The deleted page too: Brewless fetches it again, so the old copy does not stay at the edge.
+        Edge::publish([route('posts.show', $post), route('posts.index'), '/'], 'post.deleted');
+    }
+}
+```
+
+A Statamic listener, registered in a service provider with
+`Event::listen([EntrySaved::class, EntryDeleted::class, TermSaved::class, GlobalVariablesSaved::class, NavTreeSaved::class, CollectionTreeSaved::class], PublishChangedContent::class)`:
+
+```php
+use Brewless\Laravel\Facades\Edge;
+use Statamic\Events\EntryDeleted;
+use Statamic\Events\EntrySaved;
+use Statamic\Events\TermSaved;
+
+final class PublishChangedContent
+{
+    public function handle(object $event): void
+    {
+        $paths = match (true) {
+            $event instanceof EntrySaved, $event instanceof EntryDeleted => [$event->entry->url(), $event->entry->collection()->url()],
+            $event instanceof TermSaved => [$event->term->url()],
+            // A global, a navigation or a collection tree shows on every page: publish what matters most.
+            default => [],
+        };
+
+        Edge::publish([...$paths, '/', '/sitemap.xml'], class_basename($event));
+    }
+}
+```
+
+`brewless:publish` does the same now, by hand or as a release command, and
+prints the operation Brewless made of it:
+
+```bash
+php artisan brewless:publish /blog/hello /blog --reason="fixed a typo"
+```
+
+### Redirects at the edge
+
+The edge can answer redirects itself, so an old address never reaches the
+container. The set is sent whole and replaces the one before; an empty set
+removes them all. At most 10,000.
+
+```php
+Edge::redirects([
+    '/old' => '/new',                                                                 // 301
+    ['from' => '/docs/*', 'to' => 'https://docs.example.com/', 'status' => 308],      // a prefix rule
+]);
+```
+
+`from` is a path; a trailing `*` makes it a prefix rule, and when `to` ends
+in `/` the rest of the path is put after it (`/docs/install` goes to
+`https://docs.example.com/install`). `to` is a path or an `https://` URL, and
+the status one of 301 (the default), 302, 307 and 308. A rule that cannot be
+right throws an `EdgeException` at once, before anything is queued.
+
+Keeping them in a CSV file in the repository (`from,to[,status]` per line,
+an optional heading, `#` for a comment) lets them go live with the code that
+needs them, as a release command in `brewless.yml`:
+
+```yaml
+release: [migrate --force, brewless:redirects --from=redirects.csv]
+```
+
+The file is read and checked in every environment, also one without the
+edge key, so a broken line stops the release in test before it reaches
+production. `brewless:redirects --clear` removes every redirect.
+
+### When Brewless cannot be reached
+
+- **Without `BREWLESS_EDGE_KEY`** (a laptop, the tests, an environment that
+  does not publish) nothing is queued or sent and nothing throws. The
+  commands say so and end well, so a release command never stops a release
+  there.
+- **Brewless away, busy or throttling** (a connection error, 5xx, 429): the
+  client tries three more times within a few seconds; after that the job
+  tries again after 10 seconds, a minute, 5 minutes and 15 minutes. Sending a
+  page twice is harmless.
+- **A refusal** (publishing switched off for the environment, a path or
+  redirect Brewless does not take, a wrong signature, a blocked
+  organisation) would be the same next time: the job logs a warning and
+  fails without trying again. The key and the signature are never logged.
+- `publishNow()` and `redirectsNow()` send at once and throw: `EdgeUnavailable`
+  (`switchedOff` true on 403), `EdgeRefused` (`status`, `errors`) or
+  `EdgeUnreachable`. The commands exit with 1 on each of them.
+
+In the application's own tests nothing is queued or sent:
+
+```php
+$edge = Edge::fake();
+
+// ... save a post ...
+
+$edge->assertPublished('/blog/hello');                 // or an array, or fn (array $paths, ?string $reason): bool
+$edge->assertNotPublished('/drafts/hello');
+$edge->assertNothingPublished();
+$edge->assertRedirects(['/old' => '/new']);            // the last set sent, or fn (array $rules): bool
+$edge->assertNoRedirects();
+```
+
 ### Mail
 
 With Scaleway Transactional Email as the mailer (`mail` in `brewless.yml`, the default of a production environment with a domain), the package does two things, each only when Brewless gave the container its variables:
@@ -845,6 +987,7 @@ The skills follow the [Agent Skills](https://agentskills.io) format: a folder pe
 | `BREWLESS_CAPACITY_KEY` | The key to sign capacity boosts with (with `BREWLESS_API_URL` and `BREWLESS_ENVIRONMENT`); shown once in the Brewless console when the owner switches it on |
 | `BREWLESS_MALWARE_KEY` | The key to sign a request for a malware scan with (with `BREWLESS_API_URL` and `BREWLESS_ENVIRONMENT`); shown in the Brewless console |
 | `BREWLESS_MALWARE_STAGING_PREFIX` | Where uploads wait in a bucket in protection mode (`incoming/`); the prefix the console names for that bucket |
+| `BREWLESS_EDGE_KEY` | The key to sign a publish or a set of redirects for the edge with (with `BREWLESS_API_URL` and `BREWLESS_ENVIRONMENT`); set by Brewless with `edge: { publish: true }` in `brewless.yml` |
 | `BREWLESS_DB_RETRY_SECONDS` | How long a query whose connection went away is tried again (`60`); `0` keeps Laravel's single try |
 | `BREWLESS_DB_PERSISTENT` | Keep the database connections open between requests (`false`) |
 | `REVERB_ALLOWED_ORIGINS` | Comma-separated hostnames whose pages may connect to Reverb; set by Brewless with `realtime` in `brewless.yml`. `*` allows every origin |

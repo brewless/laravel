@@ -3,6 +3,18 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## Unreleased
+
+- **Publishing to the edge.** With `edge: { publish: true }` in `brewless.yml` Brewless gives the
+  containers `BREWLESS_EDGE_KEY`, and `Brewless\Laravel\Facades\Edge` asks Brewless to fetch pages
+  and keep them at the edge: `Edge::publish($paths, $reason)` sends the paths (deduplicated, without
+  query, in parts of 100) from a queued job after the transaction commits, tried again when Brewless
+  is away and failed with a warning when it refuses. `Edge::redirects($rules)` replaces the redirects
+  at the edge (`'/old' => '/new'` or `from`/`to`/`status`, at most 10,000). `publishNow()` and
+  `redirectsNow()` send at once. New commands `brewless:publish {paths*}` and `brewless:redirects
+  --from=redirects.csv|--clear`, registered so they also run as release commands. `Edge::fake()` for
+  the application's own tests. Without the key nothing is sent and nothing throws.
+
 ## 1.12.0 (2026-11-28)
 
 - **Malware Protection from the application.** Brewless scans every bucket of the account by
