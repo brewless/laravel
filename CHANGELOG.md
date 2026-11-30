@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
-## Unreleased
+## 1.13.0 (2026-11-30)
 
 - **Publishing to the edge.** With `edge: { publish: true }` in `brewless.yml` Brewless gives the
   containers `BREWLESS_EDGE_KEY`, and `Brewless\Laravel\Facades\Edge` asks Brewless to fetch pages
