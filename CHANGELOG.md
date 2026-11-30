@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
-## Unreleased
+## 1.14.0 (2026-11-30)
 
 - **Reading the publishing status.** `Edge::status()` gives an `EdgeStatus` for the environment:
   whether publishing, keeping pages and search are on, the number of redirects, how many addresses
