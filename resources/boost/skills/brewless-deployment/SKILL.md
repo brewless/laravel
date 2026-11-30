@@ -86,6 +86,10 @@ release:
 
 A rollback puts an earlier image live as a new release, with the variables revision and `brewless.yml` settings that release had. **The database is not migrated back**: the old code has to work with the newer schema. Ask before rolling back production.
 
+## Deploy on push
+
+With a repository connected, a push to an environment's branch deploys that commit by itself. The `brewless.yml` of a pushed commit may only change `web`, `worker`, `release` and `variables`. A commit that changes anything else of its environment (the `edge` or `firewall` block, a database, storage, a cache, domains, realtime) is refused with "This commit changes what a push may not: …" and nothing is deployed. Someone who may manage the application deploys it instead: `brewless deploy <environment>`, or **Deploy the newest commit** on the Deploy on push page, pressed by an owner or admin. After that, pushes are compared with what that deploy set. Limits on keys still hold on every path, such as at most 20 paths in `edge.refuse`.
+
 ## From a pipeline
 
 A pipeline deploys with a pipeline token made in the console (Account › Pipeline tokens). It starts with `bl_` and acts as the person who made it.

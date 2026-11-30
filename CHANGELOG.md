@@ -3,6 +3,10 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## 1.14.1 (2026-11-30)
+
+- **Skills:** `brewless-configuration` says that `edge.refuse` (and `edge.require_xhr`) hold at most 20 paths, and both it and `brewless-deployment` say what a push may change with Deploy on push: only `web`, `worker`, `release` and `variables`; `edge`, `firewall` and resources need `brewless deploy <environment>` or Deploy the newest commit in the console by an owner or admin. An agent that configured a project by the skills ran into both.
+
 ## 1.14.0 (2026-11-30)
 
 - **Reading the publishing status.** `Edge::status()` gives an `EdgeStatus` for the environment:

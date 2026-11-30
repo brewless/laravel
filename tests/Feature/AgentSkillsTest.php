@@ -93,3 +93,18 @@ test('without Laravel Boost, the skills can be published where agents read them'
     'Codex, Amp, OpenCode, Zed and others' => ['brewless-skills', '.agents/skills'],
     'Claude Code' => ['brewless-skills-claude', '.claude/skills'],
 ]);
+
+test('the skills say what an agent ran into: the edge.refuse limit, and what a push may not change', function (): void {
+    $configuration = (string) file_get_contents(SKILLS_PATH.'/brewless-configuration/SKILL.md');
+    $deployment = (string) file_get_contents(SKILLS_PATH.'/brewless-deployment/SKILL.md');
+
+    expect($configuration)->toContain('`edge.refuse` holds at most 20 paths')
+        ->and($configuration)->toContain('## What a push may change')
+        ->and($deployment)->toContain('## Deploy on push')
+        ->and($deployment)->toContain('Deploy the newest commit');
+
+    foreach ([$configuration, $deployment] as $skill) {
+        expect($skill)->toContain('`web`, `worker`, `release` and `variables`')
+            ->and($skill)->toContain('brewless deploy <environment>');
+    }
+});
