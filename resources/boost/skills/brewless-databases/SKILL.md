@@ -97,7 +97,7 @@ environments:
       at: "03:30"              # HH:MM for daily, :MM for hourly
       retention: { last: 3, daily: 30, weekly: 0, monthly: 0 }   # last is never below 3
       lock: governance         # governance, compliance or none
-      exclude: [bucket:shop-exports, database:shop-scratch, prefix:shop-files/tmp/]
+      exclude: ["bucket:shop-exports", "database:shop-scratch", "prefix:shop-files/tmp/"]
       secrets: false           # the environment's variables in the backup; off by default
       destinations: [primary]  # plus names of destinations made in the console
 ```
