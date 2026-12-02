@@ -54,7 +54,10 @@ the application key (`APP_KEY`), not from `BREWLESS_OPS_SECRET`: every
 container of the application queues jobs, also the one that serves visitors
 and has no ops secret, and all of them share the application key. After a
 rotation of `APP_KEY`, a job signed with a key in `APP_PREVIOUS_KEYS` still
-runs.
+runs. On Brewless the environment (`BREWLESS_ENVIRONMENT`, which Brewless
+gives every container) is mixed into that key, so a job signed on test does
+not run on production, even when both have the same `APP_KEY` and a queue of
+the same name. Without that variable the key comes from `APP_KEY` alone.
 It runs the way `queue:work` runs it, with its tries, backoff, `failed()`
 and the failed jobs table. The answer is always a success, also for a job
 that failed or that was dropped: the provider would otherwise deliver it
@@ -1018,6 +1021,7 @@ The skills follow the [Agent Skills](https://agentskills.io) format: a folder pe
 | `BREWLESS_PREVIEW_DOMAINS` | Comma-separated test domains (`brewless.dev`); empty turns the test address off |
 | `BREWLESS_HEARTBEAT_STORE` | Cache store for the sign of life (`file`) |
 | `BREWLESS_JOB_MAX_AGE` | Seconds a job signed for a queue trigger is good for (`3600`) |
+| `BREWLESS_ENVIRONMENT` | The environment, set by Brewless; mixed into the key jobs are signed with |
 | `BREWLESS_REDIS_NODES` | The nodes of a cache in cluster mode, `host:port` comma-separated; the redis connections then become a cluster |
 | `BREWLESS_REDIS_CA` | The certificate of the cache's cluster, base64; the redis connections then speak TLS and trust only that certificate |
 | `SQS_ACCESS_KEY_ID`, `SQS_SECRET_ACCESS_KEY`, `SQS_ENDPOINT` | The key and address of a queue at Scaleway Queues; handed to the `sqs` connection, which otherwise shares `AWS_*` with the `s3` disk |

@@ -15,6 +15,7 @@ use function json_encode;
 use function ksort;
 use function max;
 use function now;
+use function trim;
 
 /**
  * A job this application put on its queue carries a signature made with a key
@@ -28,6 +29,11 @@ use function now;
  * that goes back on its queue is signed again, with its new attempt and a new
  * moment. So a delivery is only good for `ops.job_max_age` seconds, and within
  * that time Deliveries runs each one once.
+ *
+ * On Brewless the key is derived from the application key and the environment
+ * (`BREWLESS_ENVIRONMENT`, which Brewless gives every container), so a job
+ * signed in one environment never holds in another, even when both have the
+ * same APP_KEY and name their queue alike.
  */
 final class JobSignature
 {
@@ -165,7 +171,11 @@ final class JobSignature
             return null;
         }
 
-        return hash_hmac('sha256', self::PURPOSE, $applicationKey);
+        $environment = config('brewless.ops.job_environment');
+        $environment = is_string($environment) ? trim($environment) : '';
+        $purpose = $environment === '' ? self::PURPOSE : self::PURPOSE."\nenvironment:".$environment;
+
+        return hash_hmac('sha256', $purpose, $applicationKey);
     }
 
     /**

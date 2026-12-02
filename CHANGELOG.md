@@ -3,6 +3,11 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## 1.15.0 (2026-12-02)
+
+- **A signed job is bound to its environment (BL-418).** The key jobs are signed with is derived from `APP_KEY` and the environment (`BREWLESS_ENVIRONMENT`, which Brewless gives every container of an environment, `brewless.ops.job_environment`). A job signed on test is refused on production, even with the same `APP_KEY` and a queue of the same name. Off Brewless, without `BREWLESS_ENVIRONMENT`, the key is the one 1.14 used. The keys in `APP_PREVIOUS_KEYS` are bound to the environment too. The same rule as the Rust crate `brewless-laravel` 0.4.0.
+- **Upgrading:** a job that 1.14 signed and that is still on the queue when the new release goes live is dropped once (answered with a `200` and a warning in the log), because its signature does not hold under the new key. Deploy when the queue is empty, or dispatch such jobs again.
+
 ## 1.14.3 (2026-12-02)
 
 - **The edge keeps less (BL-418).** Update if your application tells callers apart by anything other than a cookie or `Authorization`.

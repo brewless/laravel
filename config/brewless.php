@@ -54,6 +54,12 @@ return [
         // (15 minutes) plus the time a message may wait for the container.
         'job_max_age' => (int) env('BREWLESS_JOB_MAX_AGE', 3600),
 
+        // The environment, as Brewless names it in every container. Mixed into
+        // the key jobs are signed with, so a job signed in one environment does
+        // not run in another that has the same APP_KEY. Off Brewless it is empty
+        // and the key comes from the application key alone.
+        'job_environment' => env('BREWLESS_ENVIRONMENT'),
+
         // One call works the queue for at most this long: inside one trigger interval and one request.
         'queue_seconds' => 45,
         'queue_tries' => 3,
