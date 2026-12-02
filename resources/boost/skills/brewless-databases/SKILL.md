@@ -31,9 +31,12 @@ environments:
     cache:                     # a Managed Database for Redis, on the Private Network
       name: shop-cache
       size: RED1-micro
-    backup:                    # a write-only bucket for backups, elsewhere
-      region: nl-ams
-      expire_days: 35
+    backup:
+      bucket:                  # a write-only bucket the application writes its own backups to
+        region: nl-ams
+        expire_days: 35
+      schedule: daily          # backups by Brewless itself (on by default in production)
+      retention: { daily: 30 }
 ```
 
 - **Region limits.**
@@ -79,7 +82,37 @@ A `cache` gives `CACHE_STORE=redis` and the `REDIS_*` variables, plus `BREWLESS_
 
 ## Backups
 
-`backup` gives the application `BACKUP_BUCKET`, `BACKUP_REGION`, `BACKUP_ENDPOINT`, `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY`. That key may **only put** objects (also in parts): it cannot read, list or delete. Write backups with it. Objects expire after `expire_days`. The key to restore is never in the application's variables.
+`backup` in `brewless.yml` holds two different things. Keep them apart.
+
+### Backups by Brewless
+
+Brewless backs up every **production** environment by default: a job of the open-source runner `brewless/backup` runs in the customer's own Scaleway account, takes the databases, the buckets and a snapshot of the configuration, encrypts them there with restic, and writes them to a bucket in **another region** of the same account (fr-par to nl-ams, every other region to fr-par), with Object Lock in Governance mode. Backup data never passes through Brewless. Test environments are not backed up unless the organisation, the application or the environment switches them on.
+
+```yaml
+environments:
+  production:
+    backup:
+      enabled: true            # default true in production, false elsewhere
+      schedule: daily          # daily, hourly, or a cron expression
+      at: "03:30"              # HH:MM for daily, :MM for hourly
+      retention: { last: 3, daily: 30, weekly: 0, monthly: 0 }   # last is never below 3
+      lock: governance         # governance, compliance or none
+      exclude: [bucket:shop-exports, database:shop-scratch, prefix:shop-files/tmp/]
+      secrets: false           # the environment's variables in the backup; off by default
+      destinations: [primary]  # plus names of destinations made in the console
+```
+
+- **Hourly or cron on a Serverless SQL Database dumps it directly and wakes it every time.** A daily backup takes Scaleway's own newest backup instead and does not wake it. `brewless plan` shows what hourly adds a month; say so before switching.
+- A field set for an environment wins over the application and the organisation. Deploy on push may change `schedule`, `at` and `retention`; `lock`, `destinations` and `bucket` need someone who manages the application (`brewless deploy`).
+- `lock: compliance` cannot be shortened, not even by the account owner. Only on an explicit request.
+- Never put credentials of a destination in `brewless.yml`. Destinations are added in the console or with `brewless backup:destination:add`; their keys go straight to Secret Manager.
+- A cache (Redis) is not backed up. A Managed Database that is only on the Private Network is backed up from Scaleway's own export.
+
+Read how it stands with `brewless backup:status <environment>` and `brewless backup:list <environment>`. `brewless backup:run <environment>` backs up now. **Ask first** before `brewless backup:restore`: by default it restores into something new next to the environment, and `--to` writes over the environment's own database. `brewless backup:recovery-key <environment>` makes the key the customer keeps to restore without Brewless; it is shown once and Brewless does not keep it. `brewless backup:kit <environment>` downloads the Recovery Kit. Docs: https://docs.brewless.eu/backups/getting-started
+
+### A bucket for the application's own backups
+
+`backup.bucket` gives the application `BACKUP_BUCKET`, `BACKUP_REGION`, `BACKUP_ENDPOINT`, `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY`. That key may **only put** objects (also in parts): it cannot read, list or delete. Use it when the application writes backups of its own (an export, a `spatie/laravel-backup` archive). Objects expire after `expire_days`. The key to restore is never in the application's variables. The old spelling directly under `backup` (`backup.region`, `backup.expire_days`) is still read, with a line in `brewless plan`; write `backup.bucket` in new files.
 
 ## A database per tenant
 
