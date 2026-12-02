@@ -35,7 +35,7 @@ environments:
       bucket:                  # a write-only bucket the application writes its own backups to
         region: nl-ams
         expire_days: 35
-      schedule: daily          # backups by Brewless itself (on by default in production)
+      enabled: true            # backups by Brewless itself: opt-in, off by default
       retention: { daily: 30 }
 ```
 
@@ -86,13 +86,13 @@ A `cache` gives `CACHE_STORE=redis` and the `REDIS_*` variables, plus `BREWLESS_
 
 ### Backups by Brewless
 
-Brewless backs up every **production** environment by default: a job of the open-source runner `brewless/backup` runs in the customer's own Scaleway account, takes the databases, the buckets and a snapshot of the configuration, encrypts them there with restic, and writes them to a bucket in **another region** of the same account (fr-par to nl-ams, every other region to fr-par), with Object Lock in Governance mode. Backup data never passes through Brewless. Test environments are not backed up unless the organisation, the application or the environment switches them on.
+Backups by Brewless are **opt-in**: no environment is backed up, production included, until it is switched on with `backup.enabled: true` for that environment in `brewless.yml` or **Turn backups on** on its Backups tab in the console. They are part of every plan; the customer pays only Scaleway. Once on, a job of the open-source runner `brewless/backup` runs in the customer's own Scaleway account, takes the databases, the buckets and a snapshot of the configuration, encrypts them there with restic, and writes them to a bucket in **another region** of the same account (fr-par to nl-ams, every other region to fr-par), with Object Lock in Governance mode. Backup data never passes through Brewless. The organisation only holds defaults for the schedule, retention, lock mode, secrets and destinations; it cannot switch backups on.
 
 ```yaml
 environments:
   production:
     backup:
-      enabled: true            # default true in production, false elsewhere
+      enabled: true            # off by default, also in production
       schedule: daily          # daily, hourly, or a cron expression
       at: "03:30"              # HH:MM for daily, :MM for hourly
       retention: { last: 3, daily: 30, weekly: 0, monthly: 0 }   # last is never below 3
@@ -103,7 +103,7 @@ environments:
 ```
 
 - **Hourly or cron on a Serverless SQL Database dumps it directly and wakes it every time.** A daily backup takes Scaleway's own newest backup instead and does not wake it. `brewless plan` shows what hourly adds a month; say so before switching.
-- A field set for an environment wins over the application and the organisation. Deploy on push may change `schedule`, `at` and `retention`; `lock` and `destinations` need someone who manages the application (`brewless deploy`). Changes to `backup.bucket` (the application's write-only bucket) also need `brewless deploy`.
+- A field set for an environment wins over the organisation's defaults. Never switch backups on for the user without asking: it adds a Scaleway bill. Deploy on push may change `schedule`, `at` and `retention`; `lock` and `destinations` need someone who manages the application (`brewless deploy`). Changes to `backup.bucket` (the application's write-only bucket) also need `brewless deploy`.
 - `lock: compliance` cannot be shortened, not even by the account owner. Only on an explicit request.
 - Never put credentials of a destination in `brewless.yml`. Destinations are added in the console or with `brewless backup:destination:add`; their keys go straight to Secret Manager.
 - A cache (Redis) is not backed up. A Managed Database that is only on the Private Network is backed up from Scaleway's own export.

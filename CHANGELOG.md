@@ -5,7 +5,7 @@ route or a setting only changes in a major version.
 
 ## Unreleased
 
-- **The `brewless-databases` skill knows backups by Brewless (BL-400).** Its Backups section tells the application's own bucket for backups (`backup.bucket`) apart from the backups Brewless makes itself: on by default in production, into another region of the customer's account, with the settings under `backup` (`schedule`, `at`, `retention`, `lock`, `exclude`, `secrets`, `destinations`), the cost of hourly on Serverless SQL, and the `backup:*` commands of the client, with a restore only after the user asks for it.
+- **The `brewless-databases` skill knows backups by Brewless (BL-400).** Its Backups section tells the application's own bucket for backups (`backup.bucket`) apart from the backups Brewless makes itself: opt-in per environment with `backup.enabled: true`, off by default also in production, in every plan, into another region of the customer's account, with the settings under `backup` (`schedule`, `at`, `retention`, `lock`, `exclude`, `secrets`, `destinations`), the cost of hourly on Serverless SQL, and the `backup:*` commands of the client, with a restore only after the user asks for it.
 
 ## 1.14.3 (2026-12-02)
 
