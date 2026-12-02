@@ -6,6 +6,7 @@ route or a setting only changes in a major version.
 ## Unreleased
 
 - **The `brewless-databases` skill knows backups by Brewless (BL-400).** Its Backups section tells the application's own bucket for backups (`backup.bucket`) apart from the backups Brewless makes itself: on by default in production, into another region of the customer's account, with the settings under `backup` (`schedule`, `at`, `retention`, `lock`, `exclude`, `secrets`, `destinations`), the cost of hourly on Serverless SQL, and the `backup:*` commands of the client, with a restore only after the user asks for it.
+- **The `brewless-databases` skill writes the bucket for backups only under `backup.bucket` (BL-404).** The settings of that bucket directly under `backup` (`backup.region`, `backup.expire_days`, …) and `backup: false` are deprecated: Brewless still reads them with a deprecation line, and a later release refuses them. The skill says so and gives `backup.bucket: false` for no bucket.
 
 ## 1.14.3 (2026-12-02)
 

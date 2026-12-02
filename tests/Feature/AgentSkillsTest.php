@@ -109,3 +109,16 @@ test('the skills say what an agent ran into: the edge.refuse limit, and what a p
             ->and($skill)->toContain('brewless deploy <environment>');
     }
 });
+
+test('the skills write the bucket for backups only under backup.bucket, the old spelling being deprecated (BL-404)', function (): void {
+    $databases = (string) file_get_contents(SKILLS_PATH.'/brewless-databases/SKILL.md');
+
+    expect($databases)->toContain("backup:\n      bucket:")
+        ->and($databases)->toContain('are deprecated')
+        ->and($databases)->not->toContain('is still read');
+
+    foreach (skillDirectories() as [$directory]) {
+        // A setting of the bucket directly under `backup`, as the old spelling wrote it.
+        expect((string) file_get_contents($directory.'/SKILL.md'))->not->toMatch('/^\s+backup:\n\s+(region|expire_days|name|keep_versions_days):/m');
+    }
+});
