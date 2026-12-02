@@ -18,10 +18,12 @@ use Symfony\Component\HttpFoundation\Response;
  * an answer `Cache-Control: public, max-age=0, s-maxage=<seconds>` when it
  * cannot depend on who asked:
  *
- * - the request is a GET or HEAD without cookies and without `Authorization`,
- *   so nothing in it says who the visitor is, and not for `/_ops/*`;
+ * - the request is a GET or HEAD without cookies, without `Authorization` and
+ *   without any other header that names the caller (identifies()), so nothing
+ *   in it says who the visitor is, and not for `/_ops/*`;
  * - the answer is a 200, 301, 308, 404 or 410, sets no cookie, and no session
- *   was started for it;
+ *   was started for it; a 404 is kept for 60 seconds at most, because an
+ *   address that is not there yet may be there a minute later;
  * - the application did not set `Cache-Control` itself: whatever it chose,
  *   `no-store`, `private` or a time of its own, stays as it is;
  * - it varies on nothing but `Accept-Encoding`, the only `Vary` an edge keeps
@@ -46,6 +48,15 @@ final class CacheAtEdge
     /** Answers that are the same on every request for the same address. */
     private const array CACHEABLE = [200, 301, 308, 404, 410];
 
+    /** The longest a 404 is kept. */
+    public const int NOT_FOUND_SECONDS = 60;
+
+    /** Parts of a header name an application gives a key, a token or a session of its own. */
+    private const array IDENTIFYING_PARTS = ['auth', 'token', 'api-key', 'apikey', 'secret', 'session', 'signature', 'tenant', 'xsrf'];
+
+    /** Headers with which a script asks for data where a visitor gets a page. */
+    private const array IDENTIFYING_HEADERS = ['x-requested-with', 'x-inertia'];
+
     /**
      * @param  Closure(Request): Response  $next
      */
@@ -60,7 +71,8 @@ final class CacheAtEdge
         $personal = ! $lookedBefore && $this->lookedAtTheUser();
 
         if ($seconds > 0 && ! $personal && $this->anonymous($request) && $this->sameForEverybody($request, $response)) {
-            $response->headers->set('Cache-Control', 'public, max-age=0, s-maxage='.$seconds);
+            $kept = $response->getStatusCode() === 404 ? min($seconds, self::NOT_FOUND_SECONDS) : $seconds;
+            $response->headers->set('Cache-Control', 'public, max-age=0, s-maxage='.$kept);
         }
 
         return $response;
@@ -80,7 +92,47 @@ final class CacheAtEdge
             return false;
         }
 
-        return ! $request->headers->has('Cookie') && $request->cookies->count() === 0 && ! $request->headers->has('Authorization');
+        if ($request->headers->has('Cookie') || $request->cookies->count() > 0) {
+            return false;
+        }
+
+        foreach (array_keys($request->headers->all()) as $name) {
+            if (self::identifies((string) $name)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether a request header says who is asking, or asks for another form
+     * of the same address: `Authorization` and `Proxy-Authorization`, the
+     * names applications give a key or a token of their own (`X-Api-Key`,
+     * `X-Auth-Token`, `X-Session-Id`, `X-XSRF-TOKEN`, `X-Tenant`), and
+     * `X-Requested-With` and `X-Inertia`. The same list as the Rust crate
+     * `brewless-laravel` (0.3.1).
+     */
+    public static function identifies(string $name): bool
+    {
+        $name = strtolower($name);
+
+        // The edge's and Brewless's own proof is theirs, not the visitor's.
+        if (str_starts_with($name, 'x-brewless-')) {
+            return false;
+        }
+
+        if (in_array($name, self::IDENTIFYING_HEADERS, true)) {
+            return true;
+        }
+
+        foreach (self::IDENTIFYING_PARTS as $part) {
+            if (str_contains($name, $part)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function sameForEverybody(Request $request, Response $response): bool

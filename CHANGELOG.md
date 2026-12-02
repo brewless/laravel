@@ -3,6 +3,14 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## 1.14.3 (2026-12-02)
+
+- **The edge keeps less (BL-418).** Update if your application tells callers apart by anything other than a cookie or `Authorization`.
+  - A GET or HEAD that names its caller under a header of the application's own is not anonymous any more: a header whose name holds `auth`, `token`, `api-key`, `apikey`, `secret`, `session`, `signature`, `tenant` or `xsrf` (`X-Api-Key`, `X-Auth-Token`, `X-XSRF-TOKEN`, `Proxy-Authorization`, …), and `X-Requested-With` and `X-Inertia`. Before, only `Cookie` and `Authorization` counted, so the answer to `GET /api/me` with `X-Api-Key` was marked public and the edge gave it to every caller for an hour.
+  - A 404 is kept for 60 seconds at most, not for the whole of `BREWLESS_EDGE_CACHE`: an address that is not there yet may be there a minute later.
+  - Unchanged: an answer that is not kept and sets no `Cache-Control` of its own already said `no-cache, private` (Laravel's default). An answer that depends on something the request does not show by name (the visitor's address, `Accept-Language`) still has to say so itself.
+  - The same rules as the Rust crate `brewless-laravel` 0.3.1.
+
 ## 1.14.2 (2026-12-02)
 
 - **A release command that fails says why.** When a release command ends with an exit code, the reason the release failed now carries the first 500 characters of what it printed, so the deploy shows `brewless:redirects` saying why it was refused instead of only its exit code (BL-421).

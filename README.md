@@ -159,10 +159,15 @@ public site hardly ever sleeps. So an answer that cannot depend on who asked
 gets `Cache-Control: public, max-age=0, s-maxage=3600`, and the edge (bunny.net)
 answers the next request for that address itself. That is the case when:
 
-- the request is a GET or HEAD without cookies and without `Authorization`,
-  and not for `/_ops/*`;
+- the request is a GET or HEAD without cookies, without `Authorization` and
+  without any other header that names the caller, and not for `/_ops/*`. A
+  header names the caller when its name holds `auth`, `token`, `api-key`,
+  `apikey`, `secret`, `session`, `signature`, `tenant` or `xsrf` (`X-Api-Key`,
+  `X-Auth-Token`, `X-XSRF-TOKEN`, `Proxy-Authorization`, …), and so do
+  `X-Requested-With` and `X-Inertia`;
 - the answer is a 200, 301, 308, 404 or 410, sets no cookie, and started no
-  session;
+  session. A 404 is kept for 60 seconds at most: an address that is not there
+  yet may be there a minute later;
 - the application did not set `Cache-Control` itself;
 - it varies on nothing but `Accept-Encoding`;
 - the page did not ask who is signed in (`@auth`, `auth()->user()`): the edge
@@ -175,6 +180,13 @@ zone Brewless manages keeps a page per hostname, so a subdomain never gets the
 page of the domain. An edge of your own must do the same (at bunny.net: vary
 the cache by hostname), or turn this off.
 `BREWLESS_EDGE_CACHE` sets the seconds (`3600`); `0` turns it off.
+
+An answer that is not kept and sets no `Cache-Control` of its own says
+`no-cache, private` (Laravel's default), so no setting of the edge decides to
+keep it. An answer that depends on something the request does not show by
+name, such as the visitor's address, `Accept` or `Accept-Language`, has to
+say so itself, with `Cache-Control: private` or a `Vary`; so does an API that
+names its callers by a header outside the list above.
 
 A route in Laravel's `web` group starts a session, stores it and sets its
 cookie and `XSRF-TOKEN`, and an answer with a cookie is never kept. So the
