@@ -359,6 +359,43 @@ test('a job signed under another application key is dropped', function (): void 
     expect(Cache::get('ran'))->toBeNull();
 });
 
+test('a job signed in another environment with the same application key is dropped', function (): void {
+    config(['brewless.ops.job_environment' => '01kbtest']);
+    $message = queuedMessage(new RememberThatItRan('on test'));
+
+    config(['brewless.ops.job_environment' => '01kbproduction']);
+    deliver($message)->assertOk()->assertJsonPath('dropped', true);
+
+    config(['brewless.ops.job_environment' => null]);
+    deliver($message)->assertOk()->assertJsonPath('dropped', true);
+
+    expect(Cache::get('ran'))->toBeNull();
+});
+
+test('a job signed in the same environment runs, and the keys before a rotation are bound to it too', function (): void {
+    config(['brewless.ops.job_environment' => '01kbtest']);
+    $before = (string) config('app.key');
+    $message = queuedMessage(new RememberThatItRan('in its own environment'));
+
+    config(['app.key' => 'base64:'.base64_encode(random_bytes(32)), 'app.previous_keys' => [$before]]);
+
+    deliver($message)->assertOk()->assertJsonPath('state', 'done');
+
+    expect(Cache::get('ran'))->toBe('in its own environment');
+});
+
+test('off Brewless, without an environment, the key is the application key alone, as in 1.14', function (): void {
+    $payload = json_decode(queuedMessage(new RememberThatItRan('off brewless')), true);
+    $before = hash_hmac('sha256', 'brewless/queue-signature', (string) config('app.key'));
+
+    expect(JobSignature::key())->toBe($before)
+        ->and(JobSignature::holds($payload, $before))->toBeTrue();
+
+    config(['brewless.ops.job_environment' => '  ']);
+
+    expect(JobSignature::key())->toBe($before);
+});
+
 test('a signed job runs from an address that guessed the ops secret wrong too often', function (): void {
     foreach (range(1, 15) as $guess) {
         $this->getJson('/_ops/status', ['X-Brewless-Ops' => 'guess-'.$guess])->assertNotFound();
