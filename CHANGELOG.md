@@ -3,6 +3,10 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## Unreleased
+
+- **The `brewless-databases` skill knows backups by Brewless (BL-400).** Its Backups section tells the application's own bucket for backups (`backup.bucket`) apart from the backups Brewless makes itself: opt-in per environment with `backup.enabled: true`, off by default also in production, in every plan, into another region of the customer's account, with the settings under `backup` (`schedule`, `at`, `retention`, `lock`, `exclude`, `secrets`, `destinations`), the cost of hourly on Serverless SQL, and the `backup:*` commands of the client, with a restore only after the user asks for it.
+
 ## 1.15.0 (2026-12-02)
 
 - **A signed job is bound to its environment (BL-418).** The key jobs are signed with is derived from `APP_KEY` and the environment (`BREWLESS_ENVIRONMENT`, which Brewless gives every container of an environment, `brewless.ops.job_environment`). A job signed on test is refused on production, even with the same `APP_KEY` and a queue of the same name. Off Brewless, without `BREWLESS_ENVIRONMENT`, the key is the one 1.14 used. The keys in `APP_PREVIOUS_KEYS` are bound to the environment too. The same rule as the Rust crate `brewless-laravel` 0.4.0.
