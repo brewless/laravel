@@ -103,7 +103,7 @@ environments:
 ```
 
 - **Hourly or cron on a Serverless SQL Database dumps it directly and wakes it every time.** A daily backup takes Scaleway's own newest backup instead and does not wake it. `brewless plan` shows what hourly adds a month; say so before switching.
-- A field set for an environment wins over the application and the organisation. Deploy on push may change `schedule`, `at` and `retention`; `lock`, `destinations` and `bucket` need someone who manages the application (`brewless deploy`).
+- A field set for an environment wins over the application and the organisation. Deploy on push may change `schedule`, `at` and `retention`; `lock` and `destinations` need someone who manages the application (`brewless deploy`). Changes to `backup.bucket` (the application's write-only bucket) also need `brewless deploy`.
 - `lock: compliance` cannot be shortened, not even by the account owner. Only on an explicit request.
 - Never put credentials of a destination in `brewless.yml`. Destinations are added in the console or with `brewless backup:destination:add`; their keys go straight to Secret Manager.
 - A cache (Redis) is not backed up. A Managed Database that is only on the Private Network is backed up from Scaleway's own export.
