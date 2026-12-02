@@ -28,6 +28,9 @@ final class Runtime
 {
     private const int OUTPUT_LIMIT = 100_000;
 
+    /** How much of what a failing release command printed goes into the reason the release failed. */
+    private const int REASON_LIMIT = 500;
+
     /** Above what a container can hold, so the worker's memory guard never cuts a tick short. */
     private const int MEMORY_MB = 4096;
 
@@ -88,7 +91,11 @@ final class Runtime
             $printed[trim($command)] = Str::limit(Artisan::output(), self::OUTPUT_LIMIT);
 
             if ($exitCode !== 0) {
-                throw new ReleaseFailed('Release command "'.trim($command).'" ended with exit code '.$exitCode.'.');
+                // What the command printed is its own explanation, written for the person who deploys
+                // ("Give either --from=<file> or --clear."); without it the release log says nothing (BL-421).
+                $said = trim(Str::limit(trim((string) preg_replace('/\s+/', ' ', $printed[trim($command)])), self::REASON_LIMIT));
+
+                throw new ReleaseFailed('Release command "'.trim($command).'" ended with exit code '.$exitCode.'.'.($said === '' ? '' : ' It said: '.$said));
             }
         }
 

@@ -6,6 +6,7 @@ use Brewless\Laravel\BrewlessServiceProvider;
 use Brewless\Laravel\Ops\Heartbeat;
 use Brewless\Laravel\Ops\ReleaseFailed;
 use Brewless\Laravel\Tests\TestCase;
+use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -94,6 +95,25 @@ test('a release command that fails answers 500 naming the command, so the releas
 
     // Why it failed is the application's own error, which may quote data: it goes to the log.
     Exceptions::assertReported(fn (ReleaseFailed $exception): bool => str_contains((string) $exception->getPrevious()?->getMessage(), 'this:does-not-exist'));
+});
+
+test('a release command that ends with an exit code says what it printed, so the deploy shows why (BL-421)', function (): void {
+    Exceptions::fake();
+    // A closure command cannot end with an exit code of its own, so a command class.
+    Artisan::registerCommand(new class extends Command
+    {
+        protected $signature = 'shop:refuse';
+
+        public function handle(): int
+        {
+            $this->components->error('Give either --from=<file> or --clear.');
+
+            return self::FAILURE;
+        }
+    });
+    $this->postJson('/_ops/migrate', ['commands' => ['shop:refuse']], $this->ops())
+        ->assertStatus(500)
+        ->assertJsonPath('error', 'Release command "shop:refuse" ended with exit code 1. It said: ERROR Give either --from=<file> or --clear.');
 });
 
 test('an operation that breaks answers 500 without the reason, which is reported instead', function (): void {
