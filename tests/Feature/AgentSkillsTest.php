@@ -21,6 +21,7 @@ const CLI_COMMANDS = [
     'provision', 'domain:add', 'dns:list', 'dns:add', 'dns:update', 'dns:remove', 'scale', 'command', 'tinker', 'logs', 'export', 'detach',
     'edge:rotate-secret', 'backup:status', 'backup:list', 'backup:run', 'backup:restore', 'backup:download', 'backup:kit',
     'backup:recovery-key', 'backup:destination:add', 'backup:destination:test', 'backup:destination:list',
+    'db:import', 'db:import-status',
 ];
 
 /**
