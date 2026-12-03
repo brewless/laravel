@@ -3,8 +3,10 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
-## Unreleased
+## 1.15.1 (2026-12-03)
 
+- **Skills:** `brewless-configuration` says that an API behind a login, a key or a signature is never kept at the edge: `no-store` on its whole route group, not per route, so a route added later cannot forget it. Before 1.14.3 a 404 for such an address was kept as long as a page, and a header named `X-…-Signature` did not count as a caller; the Brewless platform itself ran into that with its runtime databases.
+- **Guideline:** names Rust and Go, and the PHP 8.4 the client needs, in fewer words: it is under the 600 words again that every session loads. The skills may name `db:import` and `db:import-status`.
 - **The `brewless-databases` skill knows backups by Brewless (BL-400).** Its Backups section tells the application's own bucket for backups (`backup.bucket`) apart from the backups Brewless makes itself: opt-in per environment with `backup.enabled: true`, off by default also in production, in every plan, into another region of the customer's account, with the settings under `backup` (`schedule`, `at`, `retention`, `lock`, `exclude`, `secrets`, `destinations`), the cost of hourly on Serverless SQL, and the `backup:*` commands of the client, with a restore only after the user asks for it.
 
 ## 1.15.0 (2026-12-02)
