@@ -1,6 +1,6 @@
 ## Brewless
 
-This application is deployed with [Brewless](https://brewless.eu): serverless containers at Scaleway, behind bunny.net, in the customer's own cloud accounts. `brewless/laravel` gives its containers the routes Brewless releases and runs them with. The `brewless` command line client (`composer global require brewless/cli`) deploys and inspects it. `brewless.yml` in the project root says how each environment should be. The documentation is at https://docs.brewless.eu.
+This application is deployed with [Brewless](https://brewless.eu): serverless containers at Scaleway, behind bunny.net, in the customer's own cloud accounts. `brewless/laravel` gives its containers the routes Brewless releases and runs them with. Brewless runs Laravel for PHP, and in beta Laravel for Rust and Laravel for Go (one binary per container). The `brewless` command line client (`composer global require brewless/cli`, PHP 8.4 or newer on the machine that deploys, also for a Rust or Go project) deploys and inspects it. `brewless.yml` in the project root says how each environment should be. The documentation is at https://docs.brewless.eu.
 
 ### Rules
 
