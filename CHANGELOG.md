@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
-## Unreleased
+## 1.16.0 (2026-12-07)
 
 - **The edge cache knows `edge.vary_query` and `edge.ignore_query` (BL-530).** Update if your `brewless.yml` names either. With them the edge keeps a page under an address without some of its query parameters, and `CacheAtEdge` did not know that: a page that showed such a parameter (`?q=`, `?error=`) was marked public and given to every visitor of the address without it, up to stored XSS for a page that echoes it. Brewless now gives the container both lists (`BREWLESS_EDGE_VARY_QUERY`, comma-separated with `-` for an empty list, and `BREWLESS_EDGE_IGNORE_QUERY`), read as `brewless.edge.vary_query` and `brewless.edge.ignore_query`, and an answer is not kept when the request carries a parameter `vary_query` does not name, a parameter twice, or a query string that is one parameter of `ignore_query` alone. Without the variables nothing changes: the edge then keeps a page per whole query string. The same rule as the Rust crate `brewless-laravel` and Laravel for Go.
 
