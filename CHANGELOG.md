@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
-## Unreleased
+## 1.17.0 (2026-12-07)
 
 - **The skills know Brewless MCP (MCP-33).** A new skill, `brewless-mcp`, tells a coding agent how to connect a client to the organisation's Brewless MCP server (`brewless mcp:install`, `mcp:status`, `mcp:doctor`, `mcp:disconnect`, one server per organisation at `https://<organisation>.brewless.eu/mcp`, read-only by default) and how to use it safely: the risk tiers, change requests that only a person approves in the Brewless console, secret values entered through a console link and never in the chat, explicit application and environment arguments, idempotency keys and operations, results treated as data, and what is not available (DNSSEC, provider quotas, running a disaster recovery, uptime checks). MCP deploys commits of the connected repository only; local code goes out with `brewless deploy`.
 - **Each of the six other skills ends with "With Brewless MCP":** the tools for its task (`plan_deployment` and `deploy`, `get_error_summary` and `get_logs`, `list_environment_variable_names` and `plan_configuration_changes`, `get_database_capacity` and `schedule_capacity_boost`, `get_avoidable_wakeups`, `get_malware_protection_status`), with the `brewless` client still the way for local work. No separate skills for debugging, costs, security or disaster recovery: they would repeat the operations and databases skills and the prompts of the MCP server.
