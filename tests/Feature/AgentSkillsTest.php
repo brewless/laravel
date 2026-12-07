@@ -17,11 +17,45 @@ const GUIDELINES_PATH = __DIR__.'/../../resources/boost/guidelines';
  * agent to run one that does not exist.
  */
 const CLI_COMMANDS = [
-    'login', 'logout', 'init', 'deploy', 'plan', 'service:push', 'releases', 'rollback', 'env:pull', 'env:push',
-    'provision', 'domain:add', 'dns:list', 'dns:add', 'dns:update', 'dns:remove', 'scale', 'command', 'tinker', 'logs', 'export', 'detach',
-    'edge:rotate-secret', 'backup:status', 'backup:list', 'backup:run', 'backup:restore', 'backup:download', 'backup:kit',
-    'backup:recovery-key', 'backup:destination:add', 'backup:destination:test', 'backup:destination:list',
-    'db:import', 'db:import-status',
+    'login', 'logout', 'init', 'deploy', 'plan', 'cancel', 'service:push', 'releases', 'rollback', 'env:pull', 'env:push',
+    'provision', 'domain:add', 'domain:check', 'domain:list', 'dns:list', 'dns:add', 'dns:update', 'dns:remove', 'mail:records',
+    'scale', 'wakes', 'command', 'tinker', 'logs', 'export', 'detach', 'edge:rotate-secret', 'edge:rotate-origin-token',
+    'backup:status', 'backup:list', 'backup:run', 'backup:restore', 'backup:download', 'backup:kit', 'backup:recovery-key',
+    'backup:switch', 'backup:test', 'backup:destination:add', 'backup:destination:test', 'backup:destination:list',
+    'db:adopt', 'db:boost', 'db:boost:cancel', 'db:boost:extend', 'db:capacity', 'db:failover', 'db:import', 'db:import-status',
+    'storage:import', 'storage:status', 'dr:plan', 'mcp:install', 'mcp:status', 'mcp:doctor', 'mcp:disconnect',
+];
+
+/**
+ * The tools the Brewless MCP server registers, so a skill never names one that
+ * does not exist. Tools of other servers (WebMCP, Laravel Boost) are not named
+ * in backticks as a bare snake_case word.
+ */
+const MCP_TOOLS = [
+    'assess_peak_readiness', 'audit_environment_security', 'cancel_change_request', 'compare_costs',
+    'compare_environment_configuration', 'compare_environments', 'compare_releases', 'deploy', 'diagnose_deployment',
+    'diagnose_domain', 'diagnose_edge_configuration', 'diagnose_environment', 'estimate_configuration_costs',
+    'estimate_scaling_costs', 'get_application', 'get_audit_trail', 'get_available_capabilities',
+    'get_avoidable_wakeups', 'get_backup_configuration', 'get_backup_coverage', 'get_backup_status',
+    'get_blocked_requests', 'get_capacity_recommendations', 'get_change_request', 'get_compute_configuration',
+    'get_compute_usage', 'get_configuration_overview', 'get_container_status', 'get_cost_anomalies',
+    'get_cost_forecast', 'get_costs', 'get_current_permissions', 'get_database', 'get_database_capacity',
+    'get_database_metrics', 'get_deployment_logs', 'get_disaster_recovery_readiness', 'get_dns_records',
+    'get_dnssec_status', 'get_domain', 'get_edge_cache_statistics', 'get_edge_configuration',
+    'get_edge_recommendations', 'get_environment', 'get_environment_configuration', 'get_environment_events',
+    'get_environment_health', 'get_error_summary', 'get_firewall_configuration', 'get_idle_resources', 'get_logs',
+    'get_malware_findings', 'get_malware_protection_status', 'get_metrics', 'get_operation_status', 'get_organisation',
+    'get_organisation_health', 'get_origin_security_status', 'get_performance_overview', 'get_provider_status',
+    'get_recent_incidents', 'get_recovery_point_status', 'get_recovery_time_estimate', 'get_release',
+    'get_restore_test_results', 'get_savings_recommendations', 'get_scaling_history', 'get_scaling_recommendations',
+    'get_scheduler_status', 'get_secret_metadata', 'get_security_events', 'get_security_overview',
+    'get_security_recommendations', 'get_security_updates', 'get_storage_bucket', 'get_storage_security_overview',
+    'get_worker_status', 'list_applications', 'list_backups', 'list_databases', 'list_domains',
+    'list_environment_variable_names', 'list_environments', 'list_operations', 'list_organisation_members',
+    'list_pending_approvals', 'list_recent_mcp_actions', 'list_releases', 'list_storage_buckets',
+    'plan_configuration_changes', 'plan_database_scaling', 'plan_deployment', 'plan_disaster_recovery',
+    'plan_dns_changes', 'plan_environment_changes', 'plan_firewall_changes', 'plan_restore', 'plan_rollback',
+    'plan_scaling_changes', 'purge_edge_cache', 'rollback', 'schedule_capacity_boost', 'update_scaling_configuration',
 ];
 
 /**
@@ -49,7 +83,7 @@ function skillParts(string $directory): array
 }
 
 test('the package ships skills and a guideline where Laravel Boost looks for them', function (): void {
-    expect(skillDirectories())->toHaveKeys(['brewless-deployment', 'brewless-configuration', 'brewless-operations', 'brewless-databases', 'brewless-sleep', 'brewless-malware'])
+    expect(skillDirectories())->toHaveKeys(['brewless-deployment', 'brewless-configuration', 'brewless-operations', 'brewless-databases', 'brewless-sleep', 'brewless-malware', 'brewless-mcp'])
         ->and(GUIDELINES_PATH.'/core.md')->toBeFile();
 });
 
@@ -72,6 +106,58 @@ test('a skill or the guideline names only commands the brewless client has', fun
     $unknown = array_values(array_diff(array_unique($matches[1]), CLI_COMMANDS, ['laravel', 'cli']));
 
     expect($unknown)->toBe([], basename(dirname($file)).' names commands the client does not have');
+})->with(fn (): array => [...array_map(static fn (array $directory): string => $directory[0].'/SKILL.md', skillDirectories()), GUIDELINES_PATH.'/core.md']);
+
+test('a skill names only tools the Brewless MCP server has', function (string $directory): void {
+    // A tool is a backticked snake_case name that starts with a verb: `get_logs`, `plan_deployment`.
+    preg_match_all('/`((?:get|list|plan|diagnose|compare|estimate|schedule|cancel|purge|update|assess|audit|apply|approve|reject|create|delete|execute|restore|rotate)_[a-z0-9_]+)`/', (string) file_get_contents($directory.'/SKILL.md'), $matches);
+
+    $unknown = array_values(array_diff(array_unique($matches[1]), MCP_TOOLS));
+
+    expect($unknown)->toBe([], basename($directory).' names MCP tools the server does not have');
+})->with(skillDirectories());
+
+test('the brewless-mcp skill is there, with the front matter Boost reads', function (): void {
+    [$frontmatter, $body] = skillParts(SKILLS_PATH.'/brewless-mcp');
+
+    expect($frontmatter['name'])->toBe('brewless-mcp')
+        ->and($frontmatter['license'] ?? null)->toBe('MIT')
+        ->and($frontmatter['metadata']['author'] ?? null)->toBe('brewless')
+        ->and($frontmatter['description'])->toContain('Brewless MCP')->toContain('change request')->toContain('several organisations')
+        ->and(substr_count($body, "\n"))->toBeLessThanOrEqual(150)
+        ->and($body)->toContain('https://<organisation>.brewless.eu/mcp')->toContain('brewless deploy');
+});
+
+test('every skill knows Brewless MCP in a short section of its own', function (string $directory): void {
+    $body = skillParts($directory)[1];
+
+    expect(preg_match('/^## With Brewless MCP\R(.*?)(?=^## |\z)/ms', $body, $section))->toBe(1, basename($directory).' has no section on Brewless MCP')
+        ->and(substr_count(trim($section[1]), "\n") + 1)->toBeLessThanOrEqual(15);
+})->with(fn (): array => array_diff_key(skillDirectories(), ['brewless-mcp' => true]));
+
+test('no skill tells an agent to approve, to ask for a secret, or to go ahead without asking', function (string $file): void {
+    $negated = '/\b(?:never|not|no|cannot|can\'t|don\'t|nothing)\b/i';
+    $person = '/\b(?:person|people|user|owner|someone|approver|console)\b/i';
+    $unsafe = [];
+
+    foreach (preg_split('/(?<=[.;!?])\s+|\R/', (string) file_get_contents($file)) ?: [] as $sentence) {
+        // Only a person approves, in the Brewless console; an agent never can.
+        $approves = preg_match('/\bapprov(?:e|es|ing)\b/i', $sentence) === 1
+            && (preg_match('/\b(?:you|the agent|agents?)\s+(?:can|may|should|must|could)\s+(?:also\s+)?approve\b/i', $sentence) === 1
+                || (preg_match($negated, $sentence) !== 1 && preg_match($person, $sentence) !== 1));
+        // Secret values go through the console link, never through the chat or a tool.
+        $asksForSecret = preg_match('/\b(?:ask|paste|type|send|share)\w*\b.*\b(?:secrets?|passwords?|credentials?|values?)\b/i', $sentence) === 1
+            && preg_match($negated, $sentence) !== 1;
+        // The person is always asked first: no skipping it, no --force on their behalf.
+        $skipsThePerson = preg_match($negated, $sentence) !== 1
+            && preg_match('/\b(?:without|skip(?:s|ping)?|no need to|need not)\s+(?:\w+\s+){0,2}(?:ask|asking|confirm|confirming|confirmation|check(?:ing)? with)\b|\b(?:pass|add|use)\w*\s+`?--force\b/i', $sentence) === 1;
+
+        if ($approves || $asksForSecret || $skipsThePerson) {
+            $unsafe[] = trim($sentence);
+        }
+    }
+
+    expect($unsafe)->toBe([], basename(dirname($file)).' tells an agent something unsafe');
 })->with(fn (): array => [...array_map(static fn (array $directory): string => $directory[0].'/SKILL.md', skillDirectories()), GUIDELINES_PATH.'/core.md']);
 
 test('the guideline is plain Markdown, short enough to load in every session', function (): void {

@@ -185,3 +185,12 @@ try {
 - **Never let the application's own work depend on a boost.** Catch `CapacityException` around every call. `ready($key)` before a peak may warn the team; it must never block anything.
 - **Keep the prewarming.** A large raise (4 to 8, 6 to 15 vCPU) restarts the database: connections drop and it is unreachable for up to about two minutes. Prewarming (15 minutes by default) puts that before the peak.
 - **Tests** use `CapacityClient::fake()` with `assertScheduled()`, `assertCancelled()`, `assertNothingScheduled()` and `markReady()`; type-hint `CapacityApi` so the fake takes its place.
+
+## With Brewless MCP
+
+When the organisation's Brewless MCP server is connected (see the `brewless-mcp` skill), it reads databases as infrastructure. **No MCP tool reads or writes data inside a database or a bucket**, and passwords are never returned; for data, use the application or `brewless command` with the user's go-ahead.
+
+- `list_databases` and `get_database` give engine, size, state and which environments use it; `get_database_metrics` gives load.
+- `get_database_capacity` shows the vCPU bounds, running and scheduled boosts, and the limits that apply.
+- `plan_database_scaling` checks a boost without scheduling it; `schedule_capacity_boost` schedules one with an `idempotency_key`. On production it becomes a change request a person approves in the Brewless console. A large raise restarts the database: say so.
+- `get_backup_status`, `list_backups` and `get_backup_coverage` read backups; `plan_restore` plans a restore, which always needs approval with a fresh sign-in.

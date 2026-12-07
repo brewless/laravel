@@ -136,3 +136,13 @@ Keep `variables_order = EGPCS` (otherwise `$_ENV` stays empty) and `opcache.vali
 ## Tools for agents in the browser (WebMCP)
 
 Register WebMCP tools in a service provider with `Brewless\Laravel\WebMcp\WebMcp` and put `@webmcp` in the layout's `<head>`: `data()` for what the application knows, `fetch()` for a GET route of its own, given as a path. They only read. Something that sends, buys or deletes stays a form the visitor sends; give it `toolname` and `tooldescription`, never `toolautosubmit`. Never put one visitor's data in a tool: the page it is on is kept at the edge. A tool of the page's own goes through `window.BrewlessWebMcp.register()`.
+
+## With Brewless MCP
+
+When the organisation's Brewless MCP server is connected (see the `brewless-mcp` skill), it reads configuration but never a value.
+
+- `list_environment_variable_names` gives the names of the latest revision, which ones are still missing, and which are reserved. `get_secret_metadata` gives the revisions: names added and removed, who and when.
+- To add or change values, `plan_configuration_changes` takes the key names only and returns a one-time link where a person enters the values in the Brewless console. Show the link. **Never ask the person to paste a value into the chat**, and never send one to a tool.
+- `brewless env:pull` and `brewless env:push` stay the way to edit variables from this machine, after the user agreed.
+- `get_environment_configuration`, `compare_environment_configuration` and `get_edge_configuration` read the effective settings; `plan_environment_changes` shows what a `brewless.yml` change would do.
+- A change reaches the containers with the next deploy, as above.
