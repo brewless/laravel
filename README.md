@@ -993,6 +993,7 @@ With [Laravel Boost](https://laravel.com/docs/boost) there is nothing to do. Run
 | `brewless-databases` | `resources/boost/skills/` | Databases, migrations, queues, buckets, backups, the cache, and a database per tenant |
 | `brewless-sleep` | `resources/boost/skills/` | Why a container never sleeps, what `brewless:sleep` reports, and what to do about each finding |
 | `brewless-malware` | `resources/boost/skills/` | A file's scan status, a scan now, the staging prefix of protection mode, and the events of Malware Protection |
+| `brewless-mcp` | `resources/boost/skills/` | Connecting an AI client to Brewless MCP, the risk tiers, change requests a person approves, secrets through a console link, and when to use the client instead |
 
 The guideline goes into your `AGENTS.md` or `CLAUDE.md`. The skills go into `.agents/skills`, `.claude/skills`, `.cursor/skills` and so on, one folder per agent. A skill is loaded only when the task calls for it.
 
@@ -1005,7 +1006,15 @@ The rules of the guideline:
 - Leave `/_ops/*` and `POST /` to the package.
 - Let public pages go without a session (the package leaves it out for a guest whose page does not need one, or `Route::withoutSession()`), so the edge can keep them; set `Cache-Control` yourself on a page the edge must not keep.
 
+- If the organisation's Brewless MCP server is connected, prefer its read tools to inspect environments; production changes through it need a person's approval in Brewless, secrets go through its console link, and local code is deployed with `brewless deploy`.
+
 Reading (`plan`, `releases`, `logs`, `env:pull`) an agent may do by itself.
+
+### Brewless MCP
+
+Each of the six earlier skills ends with a short section "With Brewless MCP": which MCP tools to use for its task, and what stays with the `brewless` client. The `brewless-mcp` skill covers the rest: one server per organisation at `https://<organisation>.brewless.eu/mcp`, connected with `brewless mcp:install --client=claude --organisation=acme` (client 1.14 or later), read-only by default; a change to production becomes a change request that a person approves in the Brewless console, never the agent; secret values are entered by a person through a console link, never in the chat; and MCP deploys commits of the connected repository only, so local code goes out with `brewless deploy`. It also tells Brewless MCP apart from Laravel Boost (an MCP server on your own machine) and from WebMCP (tools of your application for agents in a visitor's browser).
+
+Boost users get the new skill with `php artisan boost:update` after updating the package; pick `brewless-mcp` when Boost asks which skills to install. Without Boost, publish the skills again (below).
 
 Without Boost, publish the skills to where your agent looks for them:
 
