@@ -184,6 +184,16 @@ page of the domain. An edge of your own must do the same (at bunny.net: vary
 the cache by hostname), or turn this off.
 `BREWLESS_EDGE_CACHE` sets the seconds (`3600`); `0` turns it off.
 
+An answer is kept only when the edge keeps it under its own address, query
+string and all. With `edge.vary_query` the edge leaves every parameter the
+list does not name out of the address, and with `edge.ignore_query` it keeps
+`/?ref=x` as `/`. A page that showed such a parameter, such as a search term,
+would be given to every visitor of the address without it. So Brewless gives
+the container both lists (`BREWLESS_EDGE_VARY_QUERY`, `-` for an empty list,
+and `BREWLESS_EDGE_IGNORE_QUERY`), and a request with a parameter the edge
+leaves out, a parameter given twice, or a query string that is one ignored
+parameter alone is not kept.
+
 An answer that is not kept and sets no `Cache-Control` of its own says
 `no-cache, private` (Laravel's default), so no setting of the edge decides to
 keep it. An answer that depends on something the request does not show by
@@ -1017,6 +1027,8 @@ The skills follow the [Agent Skills](https://agentskills.io) format: a folder pe
 | `BREWLESS_DOMAINS` | Comma-separated domains that are yours |
 | `BREWLESS_EDGE_HOPS` | Entries the edge writes into `X-Forwarded-For`, after the container network's own are skipped (`2`) |
 | `BREWLESS_EDGE_CACHE` | Seconds the edge keeps an answer that is the same for everybody (`3600`); `0` keeps nothing |
+| `BREWLESS_EDGE_VARY_QUERY` | The query parameters the edge keeps a page under (`edge.vary_query`), comma-separated, `-` for none; set by Brewless. Unset: every parameter counts |
+| `BREWLESS_EDGE_IGNORE_QUERY` | The parameters the edge keeps an address without (`edge.ignore_query`), comma-separated; set by Brewless |
 | `BREWLESS_STATELESS_GUESTS` | Leave the session out for a guest without a cookie whose HTML page does not need one; unset: on Laravel 13 only. `true` on Laravel 12 too, `false` keeps a session on every page of the `web` group |
 | `BREWLESS_PREVIEW_DOMAINS` | Comma-separated test domains (`brewless.dev`); empty turns the test address off |
 | `BREWLESS_HEARTBEAT_STORE` | Cache store for the sign of life (`file`) |

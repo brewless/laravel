@@ -3,6 +3,10 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## Unreleased
+
+- **The edge cache knows `edge.vary_query` and `edge.ignore_query` (BL-530).** Update if your `brewless.yml` names either. With them the edge keeps a page under an address without some of its query parameters, and `CacheAtEdge` did not know that: a page that showed such a parameter (`?q=`, `?error=`) was marked public and given to every visitor of the address without it, up to stored XSS for a page that echoes it. Brewless now gives the container both lists (`BREWLESS_EDGE_VARY_QUERY`, comma-separated with `-` for an empty list, and `BREWLESS_EDGE_IGNORE_QUERY`), read as `brewless.edge.vary_query` and `brewless.edge.ignore_query`, and an answer is not kept when the request carries a parameter `vary_query` does not name, a parameter twice, or a query string that is one parameter of `ignore_query` alone. Without the variables nothing changes: the edge then keeps a page per whole query string. The same rule as the Rust crate `brewless-laravel` and Laravel for Go.
+
 ## 1.15.1 (2026-12-03)
 
 - **Skills:** `brewless-configuration` says that an API behind a login, a key or a signature is never kept at the edge: `no-store` on its whole route group, not per route, so a route added later cannot forget it. Before 1.14.3 a 404 for such an address was kept as long as a page, and a header named `X-…-Signature` did not count as a caller; the Brewless platform itself ran into that with its runtime databases.

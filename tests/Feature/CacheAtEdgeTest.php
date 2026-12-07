@@ -118,3 +118,45 @@ test('a page that asked who is signed in is never kept: the edge would give it t
 
     expect($this->get('/greeting')->assertOk()->headers->get('Cache-Control'))->not->toContain('public');
 });
+
+test('without vary_query or ignore_query every query string is an address of its own and may be kept', function (): void {
+    $this->get('/page?q=x')->assertHeader('Cache-Control', EDGE_CACHE);
+    $this->get('/page?ref=directory&page=2')->assertHeader('Cache-Control', EDGE_CACHE);
+});
+
+test('a parameter the edge leaves out of the address under vary_query is never kept: the next visitor would get this answer', function (string $uri): void {
+    config(['brewless.edge.vary_query' => 'repository,page']);
+
+    expect($this->get($uri)->headers->get('Cache-Control'))->not->toContain('public');
+})->with([
+    'a search term' => ['/page?q=x'],
+    'next to a kept one' => ['/page?repository=laravel&q=x'],
+    'a name in another case' => ['/page?Page=2'],
+    'a kept name twice' => ['/page?page=1&page=2'],
+    'an array of a kept name' => ['/page?page[]=1'],
+]);
+
+test('parameters the edge keeps a page apart by under vary_query may be kept', function (string $uri): void {
+    config(['brewless.edge.vary_query' => 'repository,page']);
+
+    $this->get($uri)->assertHeader('Cache-Control', EDGE_CACHE);
+})->with(['/page', '/page?repository=laravel', '/page?repository=laravel&page=2']);
+
+test('an empty vary_query leaves every parameter out, so only an address without one is kept', function (string $empty): void {
+    config(['brewless.edge.vary_query' => $empty]);
+
+    $this->get('/page')->assertHeader('Cache-Control', EDGE_CACHE);
+    expect($this->get('/page?page=2')->headers->get('Cache-Control'))->not->toContain('public');
+})->with(['-', '']);
+
+test('a query string that is one ignored parameter alone is never kept: the edge keeps it as the address without it', function (string $uri): void {
+    config(['brewless.edge.ignore_query' => 'ref,utm_*']);
+
+    expect($this->get($uri)->headers->get('Cache-Control'))->not->toContain('public');
+})->with(['/page?ref=directory', '/page?utm_source=mail', '/page?REF=x']);
+
+test('a query string the ignore_query rules do not match keeps an address of its own', function (string $uri): void {
+    config(['brewless.edge.ignore_query' => 'ref,utm_*']);
+
+    $this->get($uri)->assertHeader('Cache-Control', EDGE_CACHE);
+})->with(['/page?ref=directory&page=2', '/page?referrer=x', '/page?q=x']);

@@ -29,7 +29,13 @@ use Symfony\Component\HttpFoundation\Response;
  * - it varies on nothing but `Accept-Encoding`, the only `Vary` an edge keeps
  *   apart;
  * - the page did not ask who is signed in (an auth guard was not used): the
- *   edge would give a guest's page to a signed-in visitor too.
+ *   edge would give a guest's page to a signed-in visitor too;
+ * - the edge keeps it under its own address: every query parameter is one
+ *   the edge keeps a page apart by (queryKeptApart()). With `edge.vary_query`
+ *   the edge leaves any other parameter out of the address, and with
+ *   `edge.ignore_query` it keeps `/?ref=x` as `/`. A page that showed such a
+ *   parameter (a search term, a message) would be given to everybody who
+ *   asks for the address without it.
  *
  * `max-age=0` keeps it out of the browser's own cache. Brewless empties the
  * edge on every release, and it cannot empty a browser: so after a deploy no
@@ -70,7 +76,7 @@ final class CacheAtEdge
         // visitor differently, and the edge keeps one answer per address whatever cookies come along.
         $personal = ! $lookedBefore && $this->lookedAtTheUser();
 
-        if ($seconds > 0 && ! $personal && $this->anonymous($request) && $this->sameForEverybody($request, $response)) {
+        if ($seconds > 0 && ! $personal && $this->anonymous($request) && self::queryKeptApart($request) && $this->sameForEverybody($request, $response)) {
             $kept = $response->getStatusCode() === 404 ? min($seconds, self::NOT_FOUND_SECONDS) : $seconds;
             $response->headers->set('Cache-Control', 'public, max-age=0, s-maxage='.$kept);
         }
@@ -133,6 +139,74 @@ final class CacheAtEdge
         }
 
         return false;
+    }
+
+    /**
+     * Whether the edge keeps the answer to this request under an address of
+     * its own, query string and all. Not when the edge leaves a parameter
+     * of it out of the address it keeps a page under: one that is not in
+     * `brewless.edge.vary_query` (when that is set), or a query string that
+     * is one parameter of `brewless.edge.ignore_query` alone, which the edge
+     * matches as `ref=*` or `utm_*` against the whole query string. The
+     * same rule as the Rust crate `brewless-laravel` and Laravel for Go.
+     */
+    public static function queryKeptApart(Request $request): bool
+    {
+        $query = (string) $request->server->get('QUERY_STRING', '');
+
+        if ($query === '') {
+            return true;
+        }
+
+        foreach (self::listed(config('brewless.edge.ignore_query')) ?? [] as $parameter) {
+            $pattern = str_ends_with($parameter, '*') ? $parameter : $parameter.'=*';
+
+            if (! str_contains($query, '&') && fnmatch(strtolower($pattern), strtolower($query), FNM_NOESCAPE)) {
+                return false;
+            }
+        }
+
+        $vary = self::listed(config('brewless.edge.vary_query'));
+
+        if ($vary === null) {
+            return true;
+        }
+
+        $seen = [];
+
+        foreach (explode('&', $query) as $pair) {
+            if ($pair === '') {
+                continue;
+            }
+
+            $name = urldecode(explode('=', $pair, 2)[0]);
+
+            // A name the edge leaves out, or one given twice, of which the edge and the application may read another value.
+            if (! in_array($name, $vary, true) || isset($seen[$name])) {
+                return false;
+            }
+
+            $seen[$name] = true;
+        }
+
+        return true;
+    }
+
+    /**
+     * A comma-separated list as Brewless gives it: null when it is not set,
+     * no names for `-` or nothing.
+     *
+     * @return list<string>|null
+     */
+    private static function listed(mixed $value): ?array
+    {
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+
+        return $value === '' || $value === '-' ? [] : array_values(array_filter(array_map(trim(...), explode(',', $value)), static fn (string $name): bool => $name !== ''));
     }
 
     private function sameForEverybody(Request $request, Response $response): bool

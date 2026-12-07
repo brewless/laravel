@@ -116,6 +116,16 @@ return [
         // edge. 0 caches nothing.
         'cache' => (int) env('BREWLESS_EDGE_CACHE', 3600),
 
+        // The query parameters the edge keeps a page under, as Brewless gives them from `edge.vary_query`
+        // (comma-separated, `-` for none): the edge leaves every other parameter out of the address, so an
+        // answer to a request with another one is never kept there. Unset: every parameter counts.
+        'vary_query' => env('BREWLESS_EDGE_VARY_QUERY'),
+
+        // The query parameters of `edge.ignore_query` (comma-separated, a name or the start of one with `*`):
+        // the edge keeps an address whose query string is one of them alone as the address without it, so
+        // such an answer is never kept there either.
+        'ignore_query' => env('BREWLESS_EDGE_IGNORE_QUERY'),
+
         // A guest without any cookie gets no session cookie and nothing is stored when an HTML page put
         // nothing in the session and shows no CSRF token (Http\Middleware\StartSessionWhenNeeded), so the
         // edge may keep that page. Unset: on where Laravel's CSRF check accepts a same-origin request without
