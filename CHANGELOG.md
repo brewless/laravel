@@ -3,6 +3,11 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## Unreleased
+
+- The README and the `brewless-databases` skill say that an application with a connection class of its own for `pgsql` or `mysql` keeps it, and has to add `Brewless\Laravel\Database\RetriesLostConnections` to it to get the tries after a lost connection, "No route to host" and "timeout expired". Brewless's own application had such a class, and a release failed its first migration at once on "No route to host" (BL-199).
+- A test covers the release path: a release command whose first query finds no route to the database waits and runs, and one whose SQL is wrong fails the release at once.
+
 ## 1.17.0 (2026-12-07)
 
 - **The skills know Brewless MCP (MCP-33).** A new skill, `brewless-mcp`, tells a coding agent how to connect a client to the organisation's Brewless MCP server (`brewless mcp:install`, `mcp:status`, `mcp:doctor`, `mcp:disconnect`, one server per organisation at `https://<organisation>.brewless.eu/mcp`, read-only by default) and how to use it safely: the risk tiers, change requests that only a person approves in the Brewless console, secret values entered through a console link and never in the chat, explicit application and environment arguments, idempotency keys and operations, results treated as data, and what is not available (DNSSEC, provider quotas, running a disaster recovery, uptime checks). MCP deploys commits of the connected repository only; local code goes out with `brewless deploy`.
