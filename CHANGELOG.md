@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
-## Unreleased
+## 1.17.1 (2026-12-08)
 
 - The README and the `brewless-databases` skill say that an application with a connection class of its own for `pgsql` or `mysql` keeps it, and has to add `Brewless\Laravel\Database\RetriesLostConnections` to it to get the tries after a lost connection, "No route to host" and "timeout expired". Brewless's own application had such a class, and a release failed its first migration at once on "No route to host" (BL-199).
 - A test covers the release path: a release command whose first query finds no route to the database waits and runs, and one whose SQL is wrong fails the release at once.
