@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
-## Unreleased
+## 1.19.0 (2026-12-10)
 
 - **Data at the edge, experimental (BL-383).** With `edge.data` and `edge.routes` in `brewless.yml` the edge script answers JSON routes from a Bunny Database in the customer's bunny.net account. The new `PublishesToEdge` trait keeps it a copy of a model's public rows: `toEdge()` names the fields, null takes the row away. A change goes to the outbox table `brewless_edge_outbox` (`vendor:publish --tag=brewless-edge-data`) on the model's connection, inside the transaction of the save, and the queued `SyncEdgeData` sends it after the commit, straight to bunny.net, with a token that Brewless hands out for an hour (`EdgeClient::dataToken()`, `POST /api/runtime/edge/data/token`). Each row carries its version, in microseconds, and the edge keeps the newest. A field named after a password, token, secret, email address, phone number, IBAN or IP address is refused. `brewless:edge-data` compares the edge with the models of `brewless.edge_data.models` and puts right what differs; `--rebuild` puts every row. `EdgeApi` gains `putData()` and `forgetData()`, and `Edge::fake()` gains `assertDataPut()`, `assertDataForgotten()` and `assertNoData()`. An own implementation of `EdgeApi` needs the two new methods.
 
