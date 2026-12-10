@@ -122,7 +122,7 @@ Read how it stands with `brewless backup:status <environment>` and `brewless bac
 
 ### A bucket for the application's own backups
 
-`backup.bucket` gives the application `BACKUP_BUCKET`, `BACKUP_REGION`, `BACKUP_ENDPOINT`, `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY`. That key may **only put** objects (also in parts): it cannot read, list or delete. Use it when the application writes backups of its own (an export, a `spatie/laravel-backup` archive). Objects expire after `expire_days`. The key to restore is never in the application's variables. The old spelling directly under `backup` (`backup.region`, `backup.expire_days`) is still read, with a line in `brewless plan`; write `backup.bucket` in new files.
+`backup.bucket` gives the application `BACKUP_BUCKET`, `BACKUP_REGION`, `BACKUP_ENDPOINT`, `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY`. That key may **only put** objects (also in parts): it cannot read, list or delete. Use it when the application writes backups of its own (an export, a `spatie/laravel-backup` archive). Objects expire after `expire_days`. The key to restore is never in the application's variables. Write these settings under `backup.bucket`, never directly under `backup`: Brewless refuses the old spelling (`backup.region`, `backup.expire_days`, …) and `backup: false`. Write `backup.bucket: false` to have no bucket for backups; when a file still has the old spelling, move the settings one level deeper.
 
 ## A database per tenant
 
