@@ -7,6 +7,7 @@ namespace Brewless\Laravel;
 use Brewless\Laravel\Cache\LockingStorageStore;
 use Brewless\Laravel\Capacity\CapacityApi;
 use Brewless\Laravel\Capacity\CapacityClient;
+use Brewless\Laravel\Console\McpCommand;
 use Brewless\Laravel\Console\PublishCommand;
 use Brewless\Laravel\Console\RedirectsCommand;
 use Brewless\Laravel\Console\SleepCommand;
@@ -336,8 +337,8 @@ final class BrewlessServiceProvider extends ServiceProvider
         // Not behind runningInConsole(): `brewless command` runs a command over HTTP, on the
         // ops route, where that is false. Registering only tells Artisan the name; the command
         // itself is built when it runs.
-        // The same goes for brewless:redirects and brewless:publish, which run as release commands.
-        $this->commands([SleepCommand::class, PublishCommand::class, RedirectsCommand::class]);
+        // The same goes for brewless:redirects, brewless:publish and brewless:mcp, which run as release commands.
+        $this->commands([SleepCommand::class, PublishCommand::class, RedirectsCommand::class, McpCommand::class]);
 
         // The tinker `brewless tinker` runs: the value of the last expression is printed. Only with laravel/tinker.
         if (class_exists(TinkerCommand::class)) {

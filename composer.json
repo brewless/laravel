@@ -26,6 +26,7 @@
         "league/flysystem-aws-s3-v3": "^3.0"
     },
     "require-dev": {
+        "laravel/mcp": "^0.5 || ^0.6 || ^0.7 || ^0.8 || ^0.9 || ^1.0",
         "laravel/pint": "^1.30",
         "orchestra/testbench": "^10.0 || ^11.0",
         "pestphp/pest": "^4.0 || ^5.0"

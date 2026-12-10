@@ -15,8 +15,10 @@ use SensitiveParameter;
 
 /**
  * Sends pages and redirects to the edge through Brewless: `POST
- * /api/runtime/edge/publish` with up to 100 paths, and `PUT
- * /api/runtime/edge/redirects` with the whole set of redirects. `GET
+ * /api/runtime/edge/publish` with up to 100 paths, `PUT
+ * /api/runtime/edge/redirects` with the whole set of redirects, and `PUT
+ * /api/runtime/edge/mcp` with what the edge answers for the application's MCP
+ * servers (brewless:mcp). `GET
  * /api/runtime/edge/status` reads back what became of them. Brewless
  * renders nothing itself; it fetches each page from the application and puts
  * it at the edge, in an operation of its own. Only when brewless.yml says
@@ -30,7 +32,8 @@ use SensitiveParameter;
  * Brewless out of reach, busy (5xx) or throttling (429) is tried again after
  * half a second, a second and two seconds, each time signed anew: Brewless
  * refuses a signature it saw before. That is safe, because publishing a page
- * twice gives the same page, and a set of redirects replaces the one before.
+ * twice gives the same page, and a set of redirects or MCP servers replaces
+ * the one before.
  *
  * Use Edge (or the facade) rather than this: it puts the paths in order and
  * sends them from a queued job, so the application never waits on Brewless.
@@ -43,11 +46,16 @@ final readonly class EdgeClient
 
     public const string STATUS_PATH = '/api/runtime/edge/status';
 
+    public const string MCP_PATH = '/api/runtime/edge/mcp';
+
     /** Paths Brewless takes in one request. */
     public const int MAX_PATHS = 100;
 
     /** Redirects Brewless keeps for one environment. */
     public const int MAX_REDIRECTS = 10_000;
+
+    /** MCP servers the edge answers for in one environment. */
+    public const int MAX_MCP_SERVERS = 20;
 
     /**
      * @param  list<int>  $retryMilliseconds  how long to wait before each try after the first
@@ -106,6 +114,24 @@ final readonly class EdgeClient
         }
 
         return $this->operation($this->send('PUT', self::REDIRECTS_PATH, ['redirects' => $rules]));
+    }
+
+    /**
+     * Replace what the edge answers for the application's MCP servers with these (McpDiscovery builds
+     * them): per path, the `initialize` and the lists the server gave itself. An empty list removes them
+     * all. Gives the id of the operation.
+     *
+     * @param  list<array<string, mixed>>  $servers
+     *
+     * @throws EdgeException
+     */
+    public function mcp(array $servers): string
+    {
+        if (count($servers) > self::MAX_MCP_SERVERS) {
+            throw EdgeException::tooManyMcpServers(count($servers));
+        }
+
+        return $this->operation($this->send('PUT', self::MCP_PATH, ['servers' => $servers]));
     }
 
     /**

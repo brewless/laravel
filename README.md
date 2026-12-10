@@ -836,6 +836,86 @@ The file is read and checked in every environment, also one without the
 edge key, so a broken line stops the release in test before it reaches
 production. `brewless:redirects --clear` removes every redirect.
 
+### MCP servers at the edge
+
+A client of an MCP server (Claude, ChatGPT, Cursor) starts every chat with
+`initialize`, `notifications/initialized` and `tools/list`, all day long. For a
+server made with [laravel/mcp](https://github.com/laravel/mcp) each of those
+wakes the container. With `edge: { publish: true }` the edge can answer them
+itself: `brewless:mcp` sends Brewless what each server answers. Run it as a
+release command, so the answers change with the code:
+
+```yaml
+release: [migrate --force, brewless:mcp]
+```
+
+It finds every server registered with `Mcp::web()` (laravel/mcp 0.5 and up;
+a server for `Mcp::local()` has no address), and asks each one for
+`initialize`, `tools/list`, `prompts/list`, `resources/list` and
+`resources/templates/list` through the server's own code, in the release,
+without HTTP. The answers are sent as the server gave them: nothing is
+written by hand, so the edge answers what the server would. Calling a tool,
+reading a resource, getting a prompt and every other method still go to the
+container.
+
+```
+  /mcp ................................. bearer, 12 tools, 2 prompts, 1 resource
+  /mcp/admin left out: App\Mcp\Tools\Refund decides per request whether it is there (shouldRegister)
+```
+
+- A route parameter is `*`, exactly one path segment: `/mcp/{team}` is
+  `/mcp/*`. The same path on several hostnames is one server.
+- Every list is put on one page. laravel/mcp gives 15 tools and a cursor; the
+  edge gives them all at once, so the client never asks for a next page.
+- The set replaces the one before, so a server that is gone is gone at the
+  edge. An application without MCP servers clears it. The edge answers for
+  20 servers at most.
+- Without the edge key the servers are still asked, so one that breaks shows
+  in test, and nothing is sent.
+
+A server is left out, and the container keeps answering it, when its answers
+may differ per request or per hostname. Better no answer at the edge than a
+wrong one:
+
+- a tool, prompt or resource with `shouldRegister()`;
+- different servers, or different authentication, on the same path on
+  different hostnames;
+- another POST route that may answer on the path, such as `/mcp/admin` next
+  to `/mcp/{team}` (a `where()` that rules the other path out is taken into
+  account for an exact path, not for a path with `*`);
+- a parameter that is not one whole segment: `{team?}`, `team-{id}`, or one
+  whose `where()` allows a `/`;
+- an answer that throws, or a list that still has a next page.
+
+What the command cannot see, it cannot leave out: a server whose `boot()`,
+descriptions or schemas depend on the user or the request. Leave such a
+server out yourself with `--except=/mcp/admin`.
+
+**Who the edge answers.** The command reads from the route's middleware what
+the edge asks of a caller:
+
+| The route's middleware | `auth` | The edge answers |
+|---|---|---|
+| none, or only throttling, CORS, the session, CSRF and laravel/mcp's own | `none` | anyone |
+| `auth:<guard>` whose guard has Passport's `passport` driver, or Passport's `Check…` middleware | `jwt` | a token signed with Passport's key; the command sends the public key along (`PASSPORT_PUBLIC_KEY`, or `oauth-public.key` in Passport's key path) |
+| any other `auth:<guard>` (Sanctum, a session guard), and any middleware it does not know | `bearer` | any request with an `Authorization: Bearer` token |
+
+`bearer` is a trade-off. The edge cannot check a Sanctum token or a token of
+your own, so anyone who sends *some* bearer token sees the names,
+descriptions and schemas of the tools, prompts and resources. Never what a
+tool does or what a resource holds: every call still goes to the application,
+which checks the token as before. When the list itself is secret, leave the
+server out with `--except`.
+
+A middleware of your own (a logger, a check of a header) counts as
+authentication, because the command cannot tell. For a server that is public
+after all, say so with `--auth=/mcp=none`. `--auth` takes `none`, `bearer` or
+`jwt` for a path, and both options can be given more than once:
+
+```yaml
+release: [migrate --force, brewless:mcp --auth=/mcp=none --except=/mcp/admin]
+```
+
 ### What became of it
 
 `Edge::status()` reads what Brewless knows of publishing for the
@@ -1068,7 +1148,7 @@ The skills follow the [Agent Skills](https://agentskills.io) format: a folder pe
 | `BREWLESS_CAPACITY_KEY` | The key to sign capacity boosts with (with `BREWLESS_API_URL` and `BREWLESS_ENVIRONMENT`); shown once in the Brewless console when the owner switches it on |
 | `BREWLESS_MALWARE_KEY` | The key to sign a request for a malware scan with (with `BREWLESS_API_URL` and `BREWLESS_ENVIRONMENT`); shown in the Brewless console |
 | `BREWLESS_MALWARE_STAGING_PREFIX` | Where uploads wait in a bucket in protection mode (`incoming/`); the prefix the console names for that bucket |
-| `BREWLESS_EDGE_KEY` | The key to sign a publish or a set of redirects for the edge with (with `BREWLESS_API_URL` and `BREWLESS_ENVIRONMENT`); set by Brewless with `edge: { publish: true }` in `brewless.yml` |
+| `BREWLESS_EDGE_KEY` | The key to sign a publish, a set of redirects or the MCP servers for the edge with (with `BREWLESS_API_URL` and `BREWLESS_ENVIRONMENT`); set by Brewless with `edge: { publish: true }` in `brewless.yml` |
 | `BREWLESS_DB_RETRY_SECONDS` | How long a query whose connection went away is tried again (`60`); `0` keeps Laravel's single try |
 | `BREWLESS_DB_PERSISTENT` | Keep the database connections open between requests (`false`) |
 | `REVERB_ALLOWED_ORIGINS` | Comma-separated hostnames whose pages may connect to Reverb; set by Brewless with `realtime` in `brewless.yml`. `*` allows every origin |

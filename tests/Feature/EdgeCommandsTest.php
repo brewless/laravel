@@ -135,7 +135,7 @@ test('the commands are there when nothing runs in the console, where release com
         $app = $this->createApplication();
 
         expect($app->runningInConsole())->toBeFalse()
-            ->and(array_keys($app->make(Kernel::class)->all()))->toContain('brewless:publish', 'brewless:redirects');
+            ->and(array_keys($app->make(Kernel::class)->all()))->toContain('brewless:publish', 'brewless:redirects', 'brewless:mcp');
     } finally {
         putenv('APP_RUNNING_IN_CONSOLE');
     }

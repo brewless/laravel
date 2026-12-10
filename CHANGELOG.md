@@ -3,6 +3,12 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## Unreleased
+
+- **The edge answers the discovery of MCP servers.** A client of an MCP server starts every chat with `initialize`, `notifications/initialized` and `tools/list`, and for a server of laravel/mcp each of those woke the container. The new command `brewless:mcp`, as a release command (`release: [migrate --force, brewless:mcp]`), sends Brewless what every server registered with `Mcp::web()` (laravel/mcp 0.5 and up) answers to `initialize`, `tools/list`, `prompts/list`, `resources/list` and `resources/templates/list`, so the edge can answer those itself. The server gives the answers itself, in the release, through its own handler and without HTTP: nothing is built by hand. Every list on one page. Sent as `PUT /api/runtime/edge/mcp`, signed with `BREWLESS_EDGE_KEY` as the redirects are (`EdgeClient::mcp()`), at most 20 servers, the set replacing the one before; an application without MCP servers clears it.
+- **Per path, what the edge asks of a caller**, read from the route's middleware: `none` without authentication, `jwt` for Passport (with Passport's public key), `bearer` for any other authentication and for middleware the command does not know. With `bearer` anyone who sends some bearer token sees the names, descriptions and schemas of the tools, prompts and resources; every call still goes to the application, which checks the token. `--auth=/mcp=none` says otherwise for a path, `--except=/mcp/admin` leaves a server out.
+- **A server whose answers may differ per request is left out**, with the reason, and the container keeps answering it: a tool, prompt or resource with `shouldRegister()`, different servers or authentication on the same path on different hostnames, another POST route that may answer on the path, a parameter that is not one whole segment, an answer that throws. A route parameter is `*`, one path segment. Without the edge key the servers are still asked and nothing is sent; Brewless refusing or out of reach fails the command.
+
 ## 1.17.1 (2026-12-08)
 
 - The README and the `brewless-databases` skill say that an application with a connection class of its own for `pgsql` or `mysql` keeps it, and has to add `Brewless\Laravel\Database\RetriesLostConnections` to it to get the tries after a lost connection, "No route to host" and "timeout expired". Brewless's own application had such a class, and a release failed its first migration at once on "No route to host" (BL-199).

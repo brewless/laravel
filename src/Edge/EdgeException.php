@@ -31,6 +31,11 @@ class EdgeException extends RuntimeException
         return new self('The edge takes at most '.EdgeClient::MAX_REDIRECTS.' redirects; '.$count.' were given.');
     }
 
+    public static function tooManyMcpServers(int $count): self
+    {
+        return new self('The edge answers for at most '.EdgeClient::MAX_MCP_SERVERS.' MCP servers; '.$count.' were given.');
+    }
+
     public static function tooManyPaths(int $count): self
     {
         return new self('One request publishes at most '.EdgeClient::MAX_PATHS.' paths; '.$count.' were given. Edge::publish() takes any number and sends them in parts.');
