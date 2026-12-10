@@ -7,6 +7,7 @@ namespace Brewless\Laravel;
 use Brewless\Laravel\Cache\LockingStorageStore;
 use Brewless\Laravel\Capacity\CapacityApi;
 use Brewless\Laravel\Capacity\CapacityClient;
+use Brewless\Laravel\Console\EdgeDataCommand;
 use Brewless\Laravel\Console\McpCommand;
 use Brewless\Laravel\Console\PublishCommand;
 use Brewless\Laravel\Console\RedirectsCommand;
@@ -19,6 +20,8 @@ use Brewless\Laravel\Databases\DatabaseClient;
 use Brewless\Laravel\Edge\Edge;
 use Brewless\Laravel\Edge\EdgeApi;
 use Brewless\Laravel\Edge\EdgeClient;
+use Brewless\Laravel\Edge\EdgeData;
+use Brewless\Laravel\Edge\EdgeSql;
 use Brewless\Laravel\Http\Controllers\MailEventsController;
 use Brewless\Laravel\Http\Controllers\MalwareFindingsController;
 use Brewless\Laravel\Http\Controllers\OpsController;
@@ -152,6 +155,16 @@ final class BrewlessServiceProvider extends ServiceProvider
             $app->make(EdgeClient::class),
             $app->make(Dispatcher::class),
             $app->make(CacheRepository::class),
+            $app->make(EdgeData::class),
+        ));
+
+        // The database at the edge (`edge.data`): rows go through the outbox and are sent with a token
+        // Brewless hands out, so without the edge key nothing is written or sent.
+        $this->app->bind(EdgeSql::class, static fn (Application $app): EdgeSql => new EdgeSql($app->make(Factory::class)));
+        $this->app->bind(EdgeData::class, static fn (Application $app): EdgeData => new EdgeData(
+            $app->make('db'),
+            $app->make(Dispatcher::class),
+            $app->make(EdgeClient::class)->configured(),
         ));
     }
 
@@ -325,7 +338,7 @@ final class BrewlessServiceProvider extends ServiceProvider
     {
         $defaults = require __DIR__.'/../config/brewless.php';
 
-        foreach (['ops', 'edge', 'preview', 'queue', 'redis', 'databases', 'capacity', 'malware', 'edge_publish', 'database', 'mail'] as $section) {
+        foreach (['ops', 'edge', 'preview', 'queue', 'redis', 'databases', 'capacity', 'malware', 'edge_publish', 'edge_data', 'database', 'mail'] as $section) {
             config(['brewless.'.$section => array_replace($defaults[$section], (array) config('brewless.'.$section))]);
         }
     }
@@ -338,7 +351,11 @@ final class BrewlessServiceProvider extends ServiceProvider
         // ops route, where that is false. Registering only tells Artisan the name; the command
         // itself is built when it runs.
         // The same goes for brewless:redirects, brewless:publish and brewless:mcp, which run as release commands.
-        $this->commands([SleepCommand::class, PublishCommand::class, RedirectsCommand::class, McpCommand::class]);
+        $this->commands([SleepCommand::class, PublishCommand::class, RedirectsCommand::class, McpCommand::class, EdgeDataCommand::class]);
+
+        // The outbox of the database at the edge, for an application that publishes rows to it:
+        // `php artisan vendor:publish --tag=brewless-edge-data`.
+        $this->publishesMigrations([__DIR__.'/../database/migrations/create_brewless_edge_outbox_table.php.stub' => database_path('migrations/'.date('Y_m_d_His').'_create_brewless_edge_outbox_table.php')], 'brewless-edge-data');
 
         // The tinker `brewless tinker` runs: the value of the last expression is printed. Only with laravel/tinker.
         if (class_exists(TinkerCommand::class)) {

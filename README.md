@@ -916,6 +916,73 @@ after all, say so with `--auth=/mcp=none`. `--auth` takes `none`, `bearer` or
 release: [migrate --force, brewless:mcp --auth=/mcp=none --except=/mcp/admin]
 ```
 
+### Data at the edge (experimental)
+
+With `edge.data` and `edge.routes` in `brewless.yml`, Brewless makes a Bunny
+Database in your bunny.net account, in the EU, and the edge script answers a
+few JSON routes from it without the container: one row, a page of rows or a
+search. This package keeps that database a copy of the public rows of your
+models.
+
+```bash
+php artisan vendor:publish --tag=brewless-edge-data   # the outbox migration
+php artisan migrate
+```
+
+```php
+use Brewless\Laravel\Edge\PublishesToEdge;
+
+final class Event extends Model
+{
+    use PublishesToEdge;
+
+    public function edgeCollection(): string
+    {
+        return 'events';             // the collection of edge.routes
+    }
+
+    public function toEdge(): ?array
+    {
+        // Name the fields one by one: everybody can read them. Null takes the row away.
+        return $this->published_at === null ? null : $this->only('slug', 'title', 'starts_at', 'summary');
+    }
+}
+```
+
+Every save writes the row to the outbox table, `brewless_edge_outbox`, on the
+model's own connection: inside the transaction around the save, so a save
+that rolls back is never sent. A queued job (`SyncEdgeData`) sends the outbox
+after the commit, straight to bunny.net, with a token that Brewless hands out
+for an hour (`POST /api/runtime/edge/data/token`, signed with
+`BREWLESS_EDGE_KEY`). The token stays in the application's cache until five
+minutes before it runs out. A delete, or `toEdge()` giving null, takes the row
+away. The edge keeps the newest version of a row, so an old row arriving late
+never replaces a newer one.
+
+A field whose name holds `password`, `token`, `secret`, `email`, `phone`,
+`iban` or `ip` as a word is refused with an `EdgeException`, whatever its
+value: `contact_email` and `apiToken` are refused, `description` and `zip`
+are not. A row is at most 64 KB as JSON.
+
+bunny.net keeps no backup of this database. The rows come from your own
+database, and `brewless:edge-data` compares the two and puts right what
+differs. List the models and run it daily:
+
+```php
+// config/brewless.php
+'edge_data' => ['models' => [App\Models\Event::class]],
+
+// routes/console.php
+Schedule::command('brewless:edge-data')->daily();
+```
+
+`--rebuild` puts every row again, also the ones that are the same. The
+command reads every row at the edge, which bunny.net counts as reads.
+`Edge::putData()` and `Edge::forgetData()` do the same as the trait for rows
+that are not a model. In tests, `Edge::fake()` keeps the rows:
+`assertDataPut('events', '1', [...])`, `assertDataForgotten()`,
+`assertNoData()`.
+
 ### What became of it
 
 `Edge::status()` reads what Brewless knows of publishing for the

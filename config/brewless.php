@@ -286,6 +286,16 @@ return [
     ],
 
     /*
+    | The database at the edge (`edge.data` and `edge.routes` in brewless.yml):
+    | the models that publish their public rows to it with the PublishesToEdge
+    | trait. `brewless:edge-data` compares and rebuilds their collections.
+    | The rows are sent with the edge key of `edge_publish` above.
+    */
+    'edge_data' => [
+        'models' => [],
+    ],
+
+    /*
     | The application's own database. A query whose connection went away, as
     | when the provider restarts the database for maintenance, is tried again
     | for up to this many seconds instead of once (never inside a

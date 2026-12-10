@@ -64,6 +64,25 @@ interface EdgeApi
     public function redirectsNow(array $rules): ?string;
 
     /**
+     * Publish a row to the database at the edge (`edge.data`), from which the edge script answers the
+     * routes of `edge.routes`; a row with this key is replaced. Written to the outbox on `$connection`
+     * (the default connection when null), so within the transaction around the call, and sent from a
+     * queued job after it commits. Use the PublishesToEdge trait on a model rather than calling this.
+     *
+     * @param  array<string, mixed>  $fields  public fields only: a name holding password, token, secret, email, phone, iban or ip is refused
+     *
+     * @throws EdgeException only for a collection, key or field the edge never takes
+     */
+    public function putData(string $collection, string $key, array $fields, ?string $connection = null): void;
+
+    /**
+     * Take a row away from the database at the edge, the same way as putData().
+     *
+     * @throws EdgeException only for a collection or key the edge never takes
+     */
+    public function forgetData(string $collection, string $key, ?string $connection = null): void;
+
+    /**
      * What Brewless knows of publishing for this environment: whether it is on, the last publish, the
      * addresses published lately and the number of redirects. Kept for 30 seconds, so a dashboard that
      * polls does not ask Brewless each time. Null when the environment has no edge key.
