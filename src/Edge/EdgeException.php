@@ -51,6 +51,31 @@ class EdgeException extends RuntimeException
         return new self('Brewless answered '.$status.' without the operation the client expected.');
     }
 
+    public static function invalidCollection(string $collection): self
+    {
+        return new self('"'.$collection.'" is not a collection of the database at the edge: give a lowercase name of letters, digits and _ that starts with a letter, at most 40 long, as `edge.routes` in brewless.yml names it.');
+    }
+
+    public static function invalidKey(string $collection): self
+    {
+        return new self('A row of "'.$collection.'" needs a key of 1 to '.EdgeData::MAX_KEY.' characters.');
+    }
+
+    public static function refusedField(string $collection, string $field): self
+    {
+        return new self('"'.$field.'" is not published to the database at the edge of "'.$collection.'": everybody can read that database, and the name says it is personal or secret. Leave it out of toEdge().');
+    }
+
+    public static function rowTooLarge(string $collection, string $key, int $bytes): self
+    {
+        return new self('The row "'.$key.'" of "'.$collection.'" is '.$bytes.' bytes as JSON; the database at the edge takes rows of at most '.EdgeData::MAX_ROW_BYTES.' bytes.');
+    }
+
+    public static function edgeDatabase(string $reason): self
+    {
+        return new self('The database at the edge refused: '.$reason);
+    }
+
     public static function unwritable(string $reason): self
     {
         return new self('The request for Brewless could not be written as JSON: '.$reason.'.');

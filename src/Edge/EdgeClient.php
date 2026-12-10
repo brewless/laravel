@@ -48,6 +48,8 @@ final readonly class EdgeClient
 
     public const string MCP_PATH = '/api/runtime/edge/mcp';
 
+    public const string DATA_TOKEN_PATH = '/api/runtime/edge/data/token';
+
     /** Paths Brewless takes in one request. */
     public const int MAX_PATHS = 100;
 
@@ -132,6 +134,28 @@ final readonly class EdgeClient
         }
 
         return $this->operation($this->send('PUT', self::MCP_PATH, ['servers' => $servers]));
+    }
+
+    /**
+     * A token that writes to the database at the edge (`edge.data`) for an hour, with the address of
+     * that database. Brewless keeps no token: it asks bunny.net for a new one each time. A signed POST
+     * without a body.
+     *
+     * @return array{url: string, token: string, expires_at: string}
+     *
+     * @throws EdgeException
+     */
+    public function dataToken(): array
+    {
+        $response = $this->send('POST', self::DATA_TOKEN_PATH);
+        $this->refuse($response);
+        $data = $response->json('data');
+
+        if (! is_array($data) || ! is_string($data['url'] ?? null) || ! is_string($data['token'] ?? null) || ! is_string($data['expires_at'] ?? null)) {
+            throw EdgeException::unexpectedAnswer($response->status());
+        }
+
+        return ['url' => $data['url'], 'token' => $data['token'], 'expires_at' => $data['expires_at']];
     }
 
     /**

@@ -31,7 +31,7 @@ final readonly class Edge implements EdgeApi
     /** Seconds the status is kept before Brewless is asked again. */
     public const int STATUS_SECONDS = 30;
 
-    public function __construct(private EdgeClient $client, private Dispatcher $bus, private Repository $cache) {}
+    public function __construct(private EdgeClient $client, private Dispatcher $bus, private Repository $cache, private ?EdgeData $data = null) {}
 
     public function configured(): bool
     {
@@ -76,6 +76,16 @@ final readonly class Edge implements EdgeApi
         $rules = self::rules($rules);
 
         return $this->configured() ? $this->client->redirects($rules) : null;
+    }
+
+    public function putData(string $collection, string $key, array $fields, ?string $connection = null): void
+    {
+        ($this->data ?? resolve(EdgeData::class))->put($collection, $key, $fields, $connection);
+    }
+
+    public function forgetData(string $collection, string $key, ?string $connection = null): void
+    {
+        ($this->data ?? resolve(EdgeData::class))->forget($collection, $key, $connection);
     }
 
     public function status(): ?EdgeStatus

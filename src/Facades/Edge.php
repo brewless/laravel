@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Facade;
  * @method static string|null publishNow(string|array<array-key, string|null> $paths, ?string $reason = null)
  * @method static void redirects(array<array-key, mixed> $rules)
  * @method static string|null redirectsNow(array<array-key, mixed> $rules)
+ * @method static void putData(string $collection, string $key, array<string, mixed> $fields, ?string $connection = null)
+ * @method static void forgetData(string $collection, string $key, ?string $connection = null)
  * @method static \Brewless\Laravel\Edge\EdgeStatus|null status()
  *
  * @see \Brewless\Laravel\Edge\Edge

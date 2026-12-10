@@ -22,6 +22,9 @@ final class FakeEdge implements EdgeApi
     /** @var list<list<array{from: string, to: string, status: int}>> */
     private array $redirects = [];
 
+    /** @var array<string, array<string, array<string, mixed>|null>> per collection and key, the last row put, or null when forgotten */
+    private array $data = [];
+
     private EdgeStatus $status;
 
     public function __construct()
@@ -54,6 +57,52 @@ final class FakeEdge implements EdgeApi
         $this->redirects[] = Edge::rules($rules);
 
         return 'fake-operation-redirects-'.count($this->redirects);
+    }
+
+    public function putData(string $collection, string $key, array $fields, ?string $connection = null): void
+    {
+        EdgeData::row($collection, $key, $fields);
+
+        $this->data[$collection][$key] = $fields;
+    }
+
+    public function forgetData(string $collection, string $key, ?string $connection = null): void
+    {
+        EdgeData::check($collection, $key);
+
+        $this->data[$collection][$key] = null;
+    }
+
+    /**
+     * Assert that this row was published to the database at the edge, and is not taken away since. With
+     * fields: that the last ones put are exactly these; with a callback, that they pass it.
+     *
+     * @param  array<string, mixed>|(Closure(array<string, mixed>): bool)|null  $fields
+     */
+    public function assertDataPut(string $collection, string $key, array|Closure|null $fields = null): void
+    {
+        $put = $this->data[$collection][$key] ?? null;
+
+        Assert::assertNotNull($put, 'The row "'.$key.'" of "'.$collection.'" was not published to the edge.');
+
+        if ($fields instanceof Closure) {
+            Assert::assertTrue($fields($put), 'The row "'.$key.'" of "'.$collection.'" does not pass the callback.');
+        } elseif ($fields !== null) {
+            Assert::assertSame($fields, $put, 'The row "'.$key.'" of "'.$collection.'" was published with other fields.');
+        }
+    }
+
+    public function assertDataForgotten(string $collection, string $key): void
+    {
+        Assert::assertTrue(
+            array_key_exists($key, $this->data[$collection] ?? []) && $this->data[$collection][$key] === null,
+            'The row "'.$key.'" of "'.$collection.'" was not taken away from the edge.',
+        );
+    }
+
+    public function assertNoData(?string $collection = null): void
+    {
+        Assert::assertSame([], $collection === null ? $this->data : ($this->data[$collection] ?? []), 'Rows were published to the database at the edge.');
     }
 
     /** The status given with withStatus(); publishing on and nothing published before that. */

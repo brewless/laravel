@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/*
+ * The rows brewless/laravel still has to send to the database at the edge
+ * (`edge.data`). Written in the same transaction as the change itself, so a
+ * change that commits is never lost and one that rolls back is never sent.
+ * One row per collection and key: a newer change replaces an older one that
+ * was not sent yet. `data` null removes the row at the edge.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('brewless_edge_outbox', function (Blueprint $table): void {
+            $table->id();
+            $table->string('collection', 40);
+            $table->string('key', 255);
+            $table->unsignedBigInteger('version');
+            $table->longText('data')->nullable();
+            $table->timestamp('created_at')->nullable();
+
+            $table->unique(['collection', 'key']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('brewless_edge_outbox');
+    }
+};
