@@ -16,4 +16,4 @@ This application is deployed with [Brewless](https://brewless.eu): serverless co
 - A variable change reaches the containers with the **next deploy**, not before.
 - **If the `brewless` MCP server is connected, prefer its read tools** to inspect environments. Changes to production through it need a person's approval in Brewless; secrets go through its console link, never the chat. Deploy local code with `brewless deploy`.
 
-Use the `brewless-deployment`, `brewless-configuration`, `brewless-operations`, `brewless-databases`, `brewless-sleep`, `brewless-malware` and `brewless-mcp` skills for the details.
+Use the `brewless-deployment`, `brewless-configuration`, `brewless-operations`, `brewless-databases`, `brewless-sleep`, `brewless-malware`, `brewless-edge-data` and `brewless-mcp` skills for the details.

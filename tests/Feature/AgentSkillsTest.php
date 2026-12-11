@@ -55,7 +55,7 @@ const MCP_TOOLS = [
     'list_pending_approvals', 'list_recent_mcp_actions', 'list_releases', 'list_storage_buckets',
     'plan_configuration_changes', 'plan_database_scaling', 'plan_deployment', 'plan_disaster_recovery',
     'plan_dns_changes', 'plan_environment_changes', 'plan_firewall_changes', 'plan_restore', 'plan_rollback',
-    'plan_scaling_changes', 'purge_edge_cache', 'rollback', 'schedule_capacity_boost', 'update_scaling_configuration',
+    'plan_scaling_changes', 'purge_edge_cache', 'rebuild_edge_data', 'rollback', 'schedule_capacity_boost', 'update_scaling_configuration',
 ];
 
 /**
@@ -83,7 +83,7 @@ function skillParts(string $directory): array
 }
 
 test('the package ships skills and a guideline where Laravel Boost looks for them', function (): void {
-    expect(skillDirectories())->toHaveKeys(['brewless-deployment', 'brewless-configuration', 'brewless-operations', 'brewless-databases', 'brewless-sleep', 'brewless-malware', 'brewless-mcp'])
+    expect(skillDirectories())->toHaveKeys(['brewless-deployment', 'brewless-configuration', 'brewless-operations', 'brewless-databases', 'brewless-sleep', 'brewless-malware', 'brewless-edge-data', 'brewless-mcp'])
         ->and(GUIDELINES_PATH.'/core.md')->toBeFile();
 });
 
@@ -110,7 +110,7 @@ test('a skill or the guideline names only commands the brewless client has', fun
 
 test('a skill names only tools the Brewless MCP server has', function (string $directory): void {
     // A tool is a backticked snake_case name that starts with a verb: `get_logs`, `plan_deployment`.
-    preg_match_all('/`((?:get|list|plan|diagnose|compare|estimate|schedule|cancel|purge|update|assess|audit|apply|approve|reject|create|delete|execute|restore|rotate)_[a-z0-9_]+)`/', (string) file_get_contents($directory.'/SKILL.md'), $matches);
+    preg_match_all('/`((?:get|list|plan|diagnose|compare|estimate|schedule|cancel|purge|rebuild|update|assess|audit|apply|approve|reject|create|delete|execute|restore|rotate)_[a-z0-9_]+)`/', (string) file_get_contents($directory.'/SKILL.md'), $matches);
 
     $unknown = array_values(array_diff(array_unique($matches[1]), MCP_TOOLS));
 

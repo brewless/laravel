@@ -5,6 +5,8 @@ route or a setting only changes in a major version.
 
 ## Unreleased
 
+- **New skill `brewless-edge-data` (BL-382).** For agents: when data at the edge fits and when not, `edge.data` and `edge.routes` in `brewless.yml` (the first deploy with `data` is a `brewless deploy`, never a push), `PublishesToEdge`, `Edge::putData()`, the repair with `brewless:edge-data`, why a route still reaches the container, and the MCP tools for it. The `brewless-mcp` skill names `rebuild_edge_data`, a change request on every environment.
+
 - **The `brewless-databases` skill writes the bucket for backups only under `backup.bucket` (BL-404).** Brewless refuses the settings of that bucket directly under `backup` (`backup.region`, `backup.expire_days`, …) and `backup: false`. The skill says so, gives `backup.bucket: false` for no bucket, and a test keeps the old spelling out of every skill.
 
 ## 1.19.0 (2026-12-10)

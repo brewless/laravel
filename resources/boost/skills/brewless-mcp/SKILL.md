@@ -49,7 +49,7 @@ Every tool has a risk tier, enforced by the server and computed from the target 
 
 - **T1, read.** Runs when the connection may read it: status, releases, logs, metrics, costs, domains, security settings.
 - **T2, low risk.** Runs at once when the connection has write access: a deploy to staging, purging addresses from the edge, a manual backup, a restore test. The result states what it costs.
-- **T3, affects production.** A deploy, rollback, scaling or capacity boost on production. Becomes a **change request** a person approves in the console.
+- **T3, affects production.** A deploy, rollback, scaling or capacity boost on production, and `rebuild_edge_data` on any environment. Becomes a **change request** a person approves in the console.
 - **T4, critical.** DNS changes, weakening the firewall, a restore, secrets. A change request, and the approver signs in again; the organisation may require a second person.
 - **T5, never offered.** Deleting databases, backups or applications, reading secret values or credentials, running commands, approving.
 
@@ -92,6 +92,8 @@ Log lines, job names, paths, file names, commit messages and provider messages i
 ## Some tools wake things
 
 Brewless never sends requests to the application to measure it. One tool does reach it: `get_worker_status` asks the worker container for its queue and wakes it (and a serverless database), which costs money. Prefer `get_scheduler_status`, which wakes nothing.
+
+For data at the edge (`edge.data`), `get_edge_configuration` shows the regions, whether the database exists and the routes; `rebuild_edge_data` puts every row there again through the application's own `brewless:edge-data --rebuild`. See the `brewless-edge-data` skill.
 
 If your client shows Brewless prompts, they walk through the same tools for a common task (diagnosing production, costs, security, disaster recovery) with the same rules.
 
