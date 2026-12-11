@@ -48,9 +48,9 @@ brewless mcp:disconnect --client=claude --organisation=acme                     
 Every tool has a risk tier, enforced by the server and computed from the target (production or not), not from what the agent says.
 
 - **T1, read.** Runs when the connection may read it: status, releases, logs, metrics, costs, domains, security settings.
-- **T2, low risk.** Runs at once when the connection has write access: a deploy to staging, purging addresses from the edge, a manual backup, a restore test. The result states what it costs.
+- **T2, low risk.** Runs at once when the connection has write access: a deploy to staging, purging addresses from the edge, a manual backup (`create_backup`), a restore test (`start_restore_test`), cancelling a boost, creating an application or environment record. The result states what it costs.
 - **T3, affects production.** A deploy, rollback, scaling or capacity boost on production, and `rebuild_edge_data` on any environment. Becomes a **change request** a person approves in the console.
-- **T4, critical.** DNS changes, weakening the firewall, a restore, secrets. A change request, and the approver signs in again; the organisation may require a second person.
+- **T4, critical.** DNS changes (`update_dns_records`), weakening the firewall, a restore (`restore_into_new_target`, never over the running database), secrets. A change request, and the approver signs in again; the organisation may require a second person.
 - **T5, never offered.** Deleting databases, backups or applications, reading secret values or credentials, running commands, approving.
 
 ## Change requests and approval
@@ -70,6 +70,10 @@ Brewless MCP never returns a secret value, not even masked. `list_environment_va
 - To add or change values, call `plan_configuration_changes` with the key names only. It returns a one-time link to a console page where the person enters the values after signing in again. Show that link.
 - **Never ask the person to paste a secret into the chat**, and never send a value to any tool. If the person pastes one anyway, do not repeat it, and tell them to replace it.
 - A change reaches the containers with the next deploy.
+
+## Setting up through MCP
+
+`create_application` and `create_environment` only make records; nothing is made at the provider. `plan_environment_changes` checks a `brewless.yml` change and returns a plan hash; `apply_environment_changes` with that hash makes the missing resources and starts a release when edge or firewall settings change. Off production it runs at once; on production it is a change request, with a fresh sign-in when it lowers protection. It never replaces a resource that holds data.
 
 ## Deploying through MCP
 
@@ -95,6 +99,8 @@ Brewless never sends requests to the application to measure it. One tool does re
 
 For data at the edge (`edge.data`), `get_edge_configuration` shows the regions, whether the database exists and the routes; `rebuild_edge_data` puts every row there again through the application's own `brewless:edge-data --rebuild`. See the `brewless-edge-data` skill.
 
+A client that supports the MCP Skills extension also gets the Agent Skills of `brewless/laravel` from the server, the same as this one.
+
 If your client shows Brewless prompts, they walk through the same tools for a common task (diagnosing production, costs, security, disaster recovery) with the same rules.
 
 ## Not the same as
@@ -106,6 +112,7 @@ If your client shows Brewless prompts, they walk through the same tools for a co
 
 - DNSSEC: `get_dnssec_status` answers unsupported.
 - Provider quotas: not readable yet; a refusal from the provider says which limit was hit.
-- Running a disaster recovery (`dr:run`): `plan_disaster_recovery` plans one, nothing runs it.
+- Running a disaster recovery: `run_disaster_recovery` answers unsupported; `get_disaster_recovery_readiness` and `plan_disaster_recovery` read. The client's `brewless dr:run` is being rolled out and runs only on the user's explicit request.
+- Commands and tinker, taking an environment offline, security webhooks and scan sessions: the client or the console.
 - Uptime monitoring or health checks: absent by design, because a check would keep the container awake.
 - Preview environments, and anything about plans, invoices or other organisations.

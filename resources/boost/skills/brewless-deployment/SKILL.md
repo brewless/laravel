@@ -29,6 +29,8 @@ brewless plan production              # what brewless.yml asks next to what stan
 brewless deploy production            # build, release commands, go live; follows it to the end
 brewless deploy production --domains  # also add the domains of brewless.yml, once the user agreed to them
 brewless releases production          # the latest releases and their status
+brewless releases production --follow=$(git rev-parse HEAD)   # wait for the release Deploy on push starts for a commit, and follow it
+brewless cancel production            # stop the release under way (asks first)
 brewless rollback production          # the release before the live one goes live again (asks first)
 brewless rollback production --release=182
 ```
@@ -46,7 +48,11 @@ A deploy first does what `brewless.yml` asks of the environment's resources:
 4. **Activate.** The web container switches to the new image and has to answer healthy on `/up`. A redirect counts as unhealthy.
 5. **Workers, edge, built files.** The worker and schedule follow, and the bunny.net edge forgets the pages of the previous image.
 
-One release at a time per environment. A failed release never goes live: the previous release keeps serving.
+One release at a time per environment. A failed release never goes live: the previous release keeps serving. A second `brewless deploy` to the same environment is refused while a release is under way. With Deploy on push, a newer push to the branch overtakes an older one still under way, so a quick string of pushes can leave nothing live until the last one finishes.
+
+Laravel for Go and Laravel for Rust (`framework: laravel-go` or `laravel-rust`, beta) deploy with the same commands and steps; their build compiles one binary and their release commands are commands of that binary.
+
+**Security updates.** Brewless watches PHP and its base images every hour and, with `runtime_updates` on (the default), puts a fixed image under the live release by itself, without a build of the application, and mails the owners. That is not a release of the user's code. See https://docs.brewless.eu/deployments/security-updates.
 
 ## brewless.yml for the build and release
 
@@ -102,7 +108,7 @@ A pipeline deploys with a pipeline token made in the console (Account › Pipeli
     BREWLESS_API_TOKEN: ${{ secrets.BREWLESS_API_TOKEN }}
 ```
 
-Keep the token in the pipeline's secrets, never in the repository. The client exits non-zero when the deploy fails.
+Keep the token in the pipeline's secrets, never in the repository. The client exits non-zero when the deploy fails. With Deploy on push doing the deploy, a workflow can follow it instead: `brewless releases <environment> --follow=${{ github.sha }}` fails the job when that release fails. A pipeline token runs no `brewless command` on production.
 
 ## With Brewless MCP
 
