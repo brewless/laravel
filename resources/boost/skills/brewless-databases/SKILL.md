@@ -22,6 +22,11 @@ Every resource stands in the customer's own Scaleway project. `brewless.yml` nam
 environments:
   production:
     database: shop-main        # by name; a new or existing one; false for none
+    # database:                # the map form
+    #   name: shop-main
+    #   standby: true          # Managed Database: a copy in another zone, billed like a second node
+    #   min_vcpu: 0            # Serverless SQL: 0 lets it sleep; 1 or more keeps it awake and billed
+    #   max_vcpu: 4
     queue: sqs                 # sqs (Scaleway Queues), database, or false
     storage: shop-files        # a private bucket; FILESYSTEM_DISK=s3
     # storage:                 # the map form
@@ -45,7 +50,9 @@ environments:
   - A cache is not offered in `it-mil`.
 - **Files address.** Behind bunny.net, files stored with public visibility are served at `cdn.<APP_URL host>`; a deploy sets `AWS_URL` to it once its certificate is live, unless the user set `AWS_URL` themselves. Private files keep using `Storage::temporaryUrl()`.
 - **Database variables.** The database's `DB_*` variables are written into the environment's Secret Manager. Read them with `brewless env:pull <environment>`; never copy credentials into the repository.
-- **Existing Managed Database.** It needs `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` from the user before the first deploy.
+- **Existing Managed Database.** It needs `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD` from the user before the first deploy. `brewless db:adopt <environment> --database=<name>` takes an instance the user made themselves into the environment so its backups reach it (`--all-databases` for one database per tenant on it); nothing is made in it.
+- **Standby.** With `standby: true`, `brewless db:failover <environment>` switches to the copy. It moves the application's connections: ask first, and never add `--force`.
+- **Sleeping costs nothing.** Raising `min_vcpu` above 0 bills the database around the clock; say so before suggesting it.
 
 ## Migrations
 
@@ -116,9 +123,15 @@ environments:
 - A field set for an environment wins over the organisation's defaults. Never switch backups on for the user without asking: it adds a Scaleway bill. Deploy on push may change `schedule`, `at` and `retention`; `lock` and `destinations` need someone who manages the application (`brewless deploy`). Changes to `backup.bucket` (the application's write-only bucket) also need `brewless deploy`.
 - `lock: compliance` cannot be shortened, not even by the account owner. Only on an explicit request.
 - Never put credentials of a destination in `brewless.yml`. Destinations are added in the console or with `brewless backup:destination:add`; their keys go straight to Secret Manager.
-- A cache (Redis) is not backed up. A Managed Database that is only on the Private Network is backed up from Scaleway's own export.
+- A cache (Redis) is not backed up. A Managed Database is always taken from Scaleway's own export: before each run Brewless asks Scaleway for a fresh backup and a download link, so an instance that is only on a Private Network is backed up too, without a network path from the runner.
+- `consistent: true` puts the application in maintenance mode while its databases are taken (needs a maintenance state all containers share); `change_feed: true` reads very large buckets through the Object Storage log and in full once a week.
+- `brewless backup:switch on|off` switches backups for the whole application (on backs up its production environments only); one environment is switched in `brewless.yml` or on its Backups tab. Both add or remove a Scaleway bill: ask first.
 
-Read how it stands with `brewless backup:status <environment>` and `brewless backup:list <environment>`. `brewless backup:run <environment>` backs up now. **Ask first** before `brewless backup:restore`: by default it restores into something new next to the environment, and `--to` writes over the environment's own database. `brewless backup:recovery-key <environment>` makes the key the customer keeps to restore without Brewless; it is shown once and Brewless does not keep it. `brewless backup:kit <environment>` downloads the Recovery Kit. Docs: https://docs.brewless.eu/backups/getting-started
+Read how it stands with `brewless backup:status <environment>` and `brewless backup:list <environment>`. `brewless backup:run <environment>` backs up now. **Ask first** before `brewless backup:restore`: by default it restores into something new next to the environment, and `--to` writes over the environment's own database. `brewless backup:recovery-key <environment>` makes the key the customer keeps to restore without Brewless; it is shown once and Brewless does not keep it. `brewless backup:kit <environment>` downloads the Recovery Kit. Turning backups off, changing the lock and writing over a database ask the person for a code Brewless mails them; the user types it, never the agent. Docs: https://docs.brewless.eu/backups/getting-started
+
+**Restore tests.** `brewless backup:test <environment> --wait` loads the newest backup into temporary databases in the customer's own account, samples the buckets, reports and removes everything again; it never touches the running environment, but it costs a little at Scaleway, so ask first. A monthly test is switched on on the Backups tab.
+
+**Another region.** `brewless dr:plan <environment> --region=nl-ams` shows what rebuilding the environment from its backups in another region would take; it changes nothing. `brewless dr:run` does the rebuild, as a new environment next to the old one. It is being rolled out and may answer that it is not available for the organisation; where it is, it makes resources and costs money: only on an explicit request from the user, and never with `--force` on their behalf.
 
 ### A bucket for the application's own backups
 
@@ -194,4 +207,6 @@ When the organisation's Brewless MCP server is connected (see the `brewless-mcp`
 - `list_databases` and `get_database` give engine, size, state and which environments use it; `get_database_metrics` gives load.
 - `get_database_capacity` shows the vCPU bounds, running and scheduled boosts, and the limits that apply.
 - `plan_database_scaling` checks a boost without scheduling it; `schedule_capacity_boost` schedules one with an `idempotency_key`. On production it becomes a change request a person approves in the Brewless console. A large raise restarts the database: say so.
-- `get_backup_status`, `list_backups` and `get_backup_coverage` read backups; `plan_restore` plans a restore, which always needs approval with a fresh sign-in.
+- `get_backup_status`, `list_backups`, `get_backup_coverage` and `get_restore_test_results` read backups; `create_backup` and `start_restore_test` run once the connection may write. `plan_restore` plans a restore and `restore_into_new_target` restores into something new, never over the running database: always a change request with a fresh sign-in.
+- `get_disaster_recovery_readiness` and `plan_disaster_recovery` read how an environment would be rebuilt elsewhere; `run_disaster_recovery` answers unsupported.
+- `cancel_capacity_boost` calls a boost off.

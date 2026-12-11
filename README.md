@@ -1158,6 +1158,7 @@ With [Laravel Boost](https://laravel.com/docs/boost) there is nothing to do. Run
 | `brewless-databases` | `resources/boost/skills/` | Databases, migrations, queues, buckets, backups, the cache, and a database per tenant |
 | `brewless-sleep` | `resources/boost/skills/` | Why a container never sleeps, what `brewless:sleep` reports, and what to do about each finding |
 | `brewless-malware` | `resources/boost/skills/` | A file's scan status, a scan now, the staging prefix of protection mode, and the events of Malware Protection |
+| `brewless-edge-publishing` | `resources/boost/skills/` | Letting the edge answer more without the container: `keep_pages`, `Edge::publish()` and `brewless:publish`, redirects and search at the edge, MCP discovery with `brewless:mcp`, `edge.only`, `get_only` and `private_origin` |
 | `brewless-edge-data` | `resources/boost/skills/` | Public rows in a Bunny Database at the edge (experimental): `edge.data` and `edge.routes`, `PublishesToEdge`, `brewless:edge-data` and its repair |
 | `brewless-mcp` | `resources/boost/skills/` | Connecting an AI client to Brewless MCP, the risk tiers, change requests a person approves, secrets through a console link, and when to use the client instead |
 

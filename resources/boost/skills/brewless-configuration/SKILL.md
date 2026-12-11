@@ -81,8 +81,12 @@ environments:
 - **Sizes.** Memory is 128 to 12288 MB and CPU 70 to 6000. Memory must be at least the CPU and at most 4 times it. Give one and the other follows Scaleway's pairing.
 - **Timeouts** are 10 to 3600 seconds.
 - Sizes and scale set in the file cannot be changed with `brewless scale` or in the console.
+- **Framework.** `framework` is `laravel`, `laravel-go`, `laravel-rust`, `symfony` or `generic`. This package is for Laravel on PHP; Laravel for Go uses the module `github.com/brewless/laravel-go`, Laravel for Rust the crate `brewless-laravel`, both in beta: https://docs.brewless.eu/getting-started/laravel-for-go and https://docs.brewless.eu/getting-started/laravel-for-rust.
+- **Security updates.** `runtime_updates` (default `true`) lets Brewless put a fixed PHP or base image under the live release by itself and mail the owners; `false` leaves it to the next deploy. See https://docs.brewless.eu/deployments/security-updates.
+- **Old domains.** `redirect_domains` (at most 4) sends every request for an old domain to an `https://` address with a 301 from the edge, with `keep_path: true` to carry the path along. Never one of `domains`.
+- **Next to the application.** `realtime: true` runs Laravel Reverb in a container of its own for broadcasting (beta; browsers connect to `ws.<domain>` straight, not through bunny.net). `services` runs a program that is not PHP from a directory with a Dockerfile, built and pushed with `brewless service:push <environment>`; `private: true` keeps it on the Private Network. See https://docs.brewless.eu/running/realtime and https://docs.brewless.eu/running/services.
 - **Mail.** A production environment with a domain gets Scaleway Transactional Email at its next deploy, unless the variables already have a `MAIL_MAILER` (never replaced) or the file says `mail: false`. `mail` is `scaleway`, `lettermint`, `false`, or a map with `mailer`, `domain` and `keep_days` (days a copy of each mail is kept in the environment's own bucket, 0 to 30). Do not put `MAIL_MAILER` under `variables` next to `mail`: that is refused. The DNS records are written only after the user says yes (`brewless deploy --mail-records`); never pass that flag on their behalf. Bounces reach the app as `Brewless\Laravel\Mail\MailEvent`. See https://docs.brewless.eu/running/mail.
-- **Firewall.** With bunny.net in front, `firewall` puts bunny.net Shield on the pull zone: `rate_limit` is the requests one address may make in 10 seconds before it is blocked for a minute (Shield Basic, free), `bot_control` is `challenge`, `log` or `off`. Bot control takes Shield Advanced or higher, which costs money at bunny.net: ask the user before adding it, and never change the Shield plan yourself. `firewall: false` removes what Brewless set. See https://docs.brewless.eu/running/firewall.
+- **Firewall.** See [The firewall](#the-firewall-bunnynet-shield) below.
 
 ## The edge cache
 
@@ -93,6 +97,31 @@ The web container sleeps after 15 idle minutes; every request that reaches it st
 - **An API behind a login, a key or a signature is never kept.** Put `no-store` on the whole route group (`->middleware('cache.headers:no_store;private')` or a middleware of your own), not per route: a route added later then cannot forget it. The caller headers above keep most such requests out already, but only when the header's name holds one of those parts; an answer kept for a signed GET goes to every caller of that address, a 404 included, until the next release. Before v1.14.3 of this package a 404 was kept as long as a page, and a header named `X-…-Signature` did not count as a caller.
 - **Check it** after a deploy with `curl -sI https://<domain>/<page>` twice: `cdn-cache: HIT` on the second answer. See https://docs.brewless.eu/running/edge-cache.
 - **`edge.refuse` holds at most 20 paths**, each at most 200 characters, a path with a first segment of its own and `*` for anything after it (`/og-image/*`); never `/_ops` or `/.well-known`. A longer list is refused when the file is checked, also on a push. Group paths under a shared prefix with `*` instead of listing each one; common scanner addresses (`/wp-login.php`, `/.env` and the like) are refused by the edge already and need no entry. `edge.require_xhr` has the same limit of 20.
+- **More the edge can answer**: pages it lost (`keep_pages`), a page that changed without a release (`Edge::publish()`), redirects, search, MCP discovery, only the paths of the site (`edge.only`) and a private container address (`private_origin`). See the `brewless-edge-publishing` skill; public rows for an API go in the `brewless-edge-data` skill.
+
+## The firewall: bunny.net Shield
+
+A new environment with bunny.net in front gets a Shield zone on **Shield Basic** (free) at its first deploy, also when `brewless.yml` says nothing; `firewall: false` keeps it off, and an older environment gets one only with `firewall: {}` or more. See https://docs.brewless.eu/running/firewall.
+
+```yaml
+environments:
+  production:
+    firewall:
+      profile: standard          # monitor (only records), standard, strict, custom; a setting named next to it wins
+      rate_limit: 300            # per address per 10 s; 429 for a minute
+      rate_limit_sensitive: 5    # /login, /register, /forgot-password, ... plus rate_limit_paths
+      rate_limit_paths: [/checkout]
+      waf_log_only: [942100]     # rules that only record
+    bots:                        # known crawlers per group: allow, block or none
+      ai_training: block
+```
+
+- **Start an existing application on `monitor`**, look at what matched in the console for a while, put rules that catch real visitors in `waf_log_only`, then move to `standard`. `brewless plan` names what a change of profile changes.
+- Choose `rate_limit` well above what a real visitor does in ten seconds; many people behind one address (a school, an office) need `rate_limit: 1000`. Laravel's own login throttling stays.
+- **Shield Advanced and up cost money at bunny.net** (Advanced from $9.50 a month per pull zone, billed to the customer's own bunny.net account): `bot_control`, `rules`, `rate_limits`, `threat_lists`, `rate_limit_key: ip_ja4`, `bot_sensitivity`, `unbranded_pages`, `upload_scanning` (Shield's virus scanner on uploads through the pull zone, `log` or `block`) and `api_guardian` (requests to listed API endpoints checked against the OpenAPI document). On Basic a deploy leaves them out and says so. **A deploy never changes the plan**: that is done in the console, on the environment's Security card, by someone who agrees to the price. Ask the user before adding any of these, and never change the plan yourself.
+- A deploy puts back firewall settings someone changed in bunny.net's dashboard (drift), and leaves rules made there alone.
+- The WebSocket connections of `realtime` do not go through Shield.
+- For an agreed pentest or certification scan the firewall stays on: a **scan session** in the console lets only the scanner's addresses through for at most 72 hours. Never suggest turning the firewall off for a scan.
 
 ## What a push may change
 
@@ -145,4 +174,5 @@ When the organisation's Brewless MCP server is connected (see the `brewless-mcp`
 - To add or change values, `plan_configuration_changes` takes the key names only and returns a one-time link where a person enters the values in the Brewless console. Show the link. **Never ask the person to paste a value into the chat**, and never send one to a tool.
 - `brewless env:pull` and `brewless env:push` stay the way to edit variables from this machine, after the user agreed.
 - `get_environment_configuration`, `compare_environment_configuration` and `get_edge_configuration` read the effective settings; `plan_environment_changes` shows what a `brewless.yml` change would do.
+- `get_firewall_configuration` reads Shield as it stands; `plan_firewall_changes` shows what a `firewall` change would do and its tier. Weakening the firewall on production is a change request with a fresh sign-in.
 - A change reaches the containers with the next deploy, as above.

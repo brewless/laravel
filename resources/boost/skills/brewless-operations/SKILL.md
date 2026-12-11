@@ -20,6 +20,7 @@ brewless logs production --source=worker              # queue and schedule
 brewless logs production --source=shop-main           # a database, by its name
 brewless logs production --range=day --search="SQLSTATE"
 brewless logs production --tail                       # follow until stopped
+brewless wakes production                             # what reached the web container over the last day, from the edge's log
 ```
 
 - `--range` is `hour`, `day` or `week`.
@@ -34,10 +35,11 @@ brewless command staging "migrate:status"
 brewless command production "cache:clear"     # asks for confirmation on production
 ```
 
+- **Who may.** Running a command takes the member right **Commands and secret values**; managing applications alone is not enough (owners and admins have it). On production Brewless also asks for a code it mails, to confirm it is that person: the confirmation counts for 48 hours, only for that browser session or that command line sign-in (signing out ends it). When the client asks for that code, the user types it; never try to get round it. A pipeline token cannot enter a code, so a pipeline runs no commands on production.
 - Give the artisan command without `php artisan`, on one line. It runs in the environment's own container on the live release and has **50 seconds**. Longer work belongs in a queued job.
 - **Ask the user before you run anything on production**, and never add `--force` yourself.
 - Prefer read-only commands such as `migrate:status`, `about` or `schedule:list` when investigating.
-- A line of PHP runs with `brewless tinker <environment> "<php>"`, for example `brewless tinker staging "App\\Models\\User::count()"`. It is `tinker --execute` underneath: the value of the last expression is printed, an exception gives exit code 1, and the same 50 seconds apply. It runs against real data, so the same care applies as for any command: read before you change, and ask first on production.
+- A line of PHP runs with `brewless tinker <environment> "<php>"` (not for Laravel for Rust, which has no tinker), for example `brewless tinker staging "App\\Models\\User::count()"`. It is `tinker --execute` underneath: the value of the last expression is printed, an exception gives exit code 1, and the same 50 seconds apply. It runs against real data, so the same care applies as for any command: read before you change, and ask first on production.
 - These are refused:
   - commands that never end: an interactive `tinker` (without `--execute`), `serve`, `queue:work`, `queue:listen`, `schedule:work`, `pail`, `horizon`, `reverb:start`, `octane:start`, `dev`;
   - commands that throw data away: `db:wipe`, `migrate:fresh`, `migrate:refresh`, `migrate:reset`, `migrate:rollback`.
@@ -73,9 +75,23 @@ brewless dns:list example.eu                      # records with their ids
 brewless dns:add example.eu TXT _verify "value" --ttl=300
 ```
 
-- Adding a domain can move its visitors, and DNS changes are live for everyone: **ask first**.
+- Adding a domain can move its visitors, and DNS changes are live for everyone: **ask first**. `brewless domain:remove <environment> <hostname>` takes a domain off and leaves its DNS record alone; ask first too.
 - Every environment also has a test address `<organisation>-<application>-<environment>.brewless.dev`. It is marked `noindex`.
 - `domains` in `brewless.yml` lists the domains an environment should answer on. A deploy names the missing ones and adds them after a yes, or with `--domains`.
+
+## Taking an environment offline
+
+On the environment's **Edge** tab in the console, **Take offline** has bunny.net answer every visitor with a 403, so crawlers and scanners stop waking a staging nobody uses. Nothing is removed: containers, database, buckets, variables and domains stay, the schedule and queue keep running (Scaleway calls the worker directly), `/_ops/*` and `/.well-known/*` still go through, and a deploy keeps it offline. **Bring online** undoes it within a minute. It is a console action by someone who manages applications; suggest it, do not look for another way. Only the edge refuses: the container's own address stays reachable unless `edge.private_origin` is on. See https://docs.brewless.eu/running/offline.
+
+## Security and cost signals
+
+- The **Security** pages of the console show what Shield stopped. **Security webhooks** (Security › Webhooks, up to 5 HTTPS endpoints, set up by owners and admins) send signed events to a SIEM or chat: `shield.blocked_spike`, `shield.plan_changed`, `shield.zone_created`, `shield.zone_left`, `shield.drift_detected`, `scan_session.*`, `emergency_mode.placed`/`ended` and `malware.detected`. A delivery holds names, counts and times, never a visitor's address. Check the `X-Brewless-Signature` the same way as the backup webhooks, and handle each `X-Brewless-Delivery` once. See https://docs.brewless.eu/running/security-webhooks.
+- **Budget and unusual traffic** (Costs tab of the environment): a monthly budget only mails when the estimate passes it and never limits anything; an unusual day shows its cause in the console and may offer **emergency mode**, a tighter firewall for a day that someone has to click.
+- **What reaches the container** (Usage tab) splits wake-ups into humans, known bots, scanners and unknown bots, and prices the avoidable ones. See the `brewless-sleep` skill.
+
+## Leaving
+
+`brewless export <environment>` writes everything Brewless knows about an environment to a folder, with Terraform and without secrets. `brewless detach <environment>` stops Brewless managing it while everything keeps running in the customer's accounts: only on an explicit request, and never with `--force` on their behalf.
 
 ## The edge secret
 

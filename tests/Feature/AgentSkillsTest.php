@@ -23,7 +23,7 @@ const CLI_COMMANDS = [
     'backup:status', 'backup:list', 'backup:run', 'backup:restore', 'backup:download', 'backup:kit', 'backup:recovery-key',
     'backup:switch', 'backup:test', 'backup:destination:add', 'backup:destination:test', 'backup:destination:list',
     'db:adopt', 'db:boost', 'db:boost:cancel', 'db:boost:extend', 'db:capacity', 'db:failover', 'db:import', 'db:import-status',
-    'storage:import', 'storage:status', 'dr:plan', 'mcp:install', 'mcp:status', 'mcp:doctor', 'mcp:disconnect',
+    'storage:import', 'storage:status', 'dr:plan', 'dr:run', 'domain:remove', 'mcp:install', 'mcp:status', 'mcp:doctor', 'mcp:disconnect',
 ];
 
 /**
@@ -32,7 +32,8 @@ const CLI_COMMANDS = [
  * in backticks as a bare snake_case word.
  */
 const MCP_TOOLS = [
-    'assess_peak_readiness', 'audit_environment_security', 'cancel_change_request', 'compare_costs',
+    'apply_environment_changes', 'assess_peak_readiness', 'audit_environment_security', 'cancel_capacity_boost', 'create_application',
+    'create_backup', 'create_environment', 'restore_into_new_target', 'run_disaster_recovery', 'start_restore_test', 'update_dns_records', 'cancel_change_request', 'compare_costs',
     'compare_environment_configuration', 'compare_environments', 'compare_releases', 'deploy', 'diagnose_deployment',
     'diagnose_domain', 'diagnose_edge_configuration', 'diagnose_environment', 'estimate_configuration_costs',
     'estimate_scaling_costs', 'get_application', 'get_audit_trail', 'get_available_capabilities',
@@ -83,7 +84,7 @@ function skillParts(string $directory): array
 }
 
 test('the package ships skills and a guideline where Laravel Boost looks for them', function (): void {
-    expect(skillDirectories())->toHaveKeys(['brewless-deployment', 'brewless-configuration', 'brewless-operations', 'brewless-databases', 'brewless-sleep', 'brewless-malware', 'brewless-edge-data', 'brewless-mcp'])
+    expect(skillDirectories())->toHaveKeys(['brewless-deployment', 'brewless-configuration', 'brewless-operations', 'brewless-databases', 'brewless-sleep', 'brewless-malware', 'brewless-edge-publishing', 'brewless-edge-data', 'brewless-mcp'])
         ->and(GUIDELINES_PATH.'/core.md')->toBeFile();
 });
 
@@ -110,7 +111,7 @@ test('a skill or the guideline names only commands the brewless client has', fun
 
 test('a skill names only tools the Brewless MCP server has', function (string $directory): void {
     // A tool is a backticked snake_case name that starts with a verb: `get_logs`, `plan_deployment`.
-    preg_match_all('/`((?:get|list|plan|diagnose|compare|estimate|schedule|cancel|purge|rebuild|update|assess|audit|apply|approve|reject|create|delete|execute|restore|rotate)_[a-z0-9_]+)`/', (string) file_get_contents($directory.'/SKILL.md'), $matches);
+    preg_match_all('/`((?:get|list|plan|diagnose|compare|estimate|schedule|cancel|purge|rebuild|update|assess|audit|apply|approve|reject|create|delete|execute|restore|rotate|run|start)_[a-z0-9_]+)`/', (string) file_get_contents($directory.'/SKILL.md'), $matches);
 
     $unknown = array_values(array_diff(array_unique($matches[1]), MCP_TOOLS));
 
