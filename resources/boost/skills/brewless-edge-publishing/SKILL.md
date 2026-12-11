@@ -98,7 +98,7 @@ An AI client asks an MCP server `initialize` and `tools/list` at the start of ev
 
 ## The container's own address
 
-`private_origin: true` makes the web container private at Scaleway: only the edge, with a token Brewless keeps in the customer's Secret Manager, can reach it, and crawlers of the `….scw.cloud` address no longer wake it. The deploy checks that the edge gets through, and makes the container public again when it does not. `brewless edge:rotate-origin-token <environment>` replaces the token: only when the user asks.
+`edge.private_origin` makes the web container private at Scaleway. An environment made since December 2026 gets it by default once it has a domain of its own that is live and Scaleway reports no mail events to it; an older one only with `true`, and `false` keeps the container public. The file is refused together with `mail: scaleway`. Private, only the edge, with a token Brewless keeps in the customer's Secret Manager, can reach it, and crawlers of the `….scw.cloud` address no longer wake it. The deploy checks that the edge gets through, and makes the container public again when it does not. `brewless edge:rotate-origin-token <environment>` replaces the token: only when the user asks.
 
 ## Tests
 
