@@ -3,7 +3,7 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
-## Unreleased
+## 1.21.0 (2026-12-12)
 
 - **`brewless-mcp` says that Brewless MCP serves the skills to every client (BL-570):** over the Skills extension, and otherwise as resources at `skill://<skill>/SKILL.md`.
 
