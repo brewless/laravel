@@ -99,7 +99,7 @@ Brewless never sends requests to the application to measure it. One tool does re
 
 For data at the edge (`edge.data`), `get_edge_configuration` shows the regions, whether the database exists and the routes; `rebuild_edge_data` puts every row there again through the application's own `brewless:edge-data --rebuild`. See the `brewless-edge-data` skill.
 
-A client that supports the MCP Skills extension also gets the Agent Skills of `brewless/laravel` from the server, the same as this one.
+Every client also gets the Agent Skills of `brewless/laravel` from the server, the same as this one: over the MCP Skills extension when the client supports it, and otherwise as resources at `skill://<skill>/SKILL.md`.
 
 If your client shows Brewless prompts, they walk through the same tools for a common task (diagnosing production, costs, security, disaster recovery) with the same rules.
 
