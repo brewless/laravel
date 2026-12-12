@@ -5,6 +5,8 @@ route or a setting only changes in a major version.
 
 ## Unreleased
 
+- **The agent skills keep bot detection to the login and form paths (BL-564).** `brewless-configuration` says that `firewall.bot_control` is off unless `brewless.yml` names it, and then works only on `/login`, `/register`, `/forgot-password`, `/reset-password`, `/two-factor-challenge`, `/contact` and `rate_limit_paths`, because bunny.net's bot detection answers every page it looks at with `no-store`; that `bot_control_scope: everywhere` puts it on every page and costs the edge cache; and that the `strict` profile and emergency mode challenge on the same paths. `brewless-sleep` recognises a `bunny_shield_id` cookie, `bunnyprint.js` or `no-store` on a public page as bot detection and names `get_savings_recommendations`, which now points at bot detection on every page.
+
 - **`brewless-edge-publishing` says that a private origin is the default for a new environment with a domain of its own (BL-345)**, that `false` keeps the container public, and that it does not go with `mail: scaleway`.
 
 ## 1.20.0 (2026-12-11)
