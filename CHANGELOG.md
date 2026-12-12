@@ -5,8 +5,6 @@ route or a setting only changes in a major version.
 
 ## Unreleased
 
-- **`brewless-deployment` says where a build runs when Brewless gives the builds a project of their own (BL-562):** `<application> builds`, a line of its own on the Scaleway invoice, while the image stays in the application's registry.
-
 - **`brewless-edge-publishing` says that a private origin is the default for a new environment with a domain of its own (BL-345)**, that `false` keeps the container public, and that it does not go with `mail: scaleway`.
 
 ## 1.20.0 (2026-12-11)
