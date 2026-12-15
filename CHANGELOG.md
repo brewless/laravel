@@ -3,6 +3,10 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## Unreleased
+
+- **`brewless-sleep` walks an agent through every reason `brewless:sleep` gives.** A CSRF token in a modal, a newsletter form or a `csrf-token` meta tag, sending such a form with `fetch()` (Laravel 13; Laravel 12 still needs the token), `Route::withoutSession()`, a 302 to the login page left alone, a `?v=` from a hash of the content and never `filemtime()`, asking before changing a schedule, a page the command could not ask, and never touching `/_ops/*` or `POST /`. It names the new Brewless MCP prompt let_container_sleep.
+
 ## 1.21.0 (2026-12-12)
 
 - **`brewless-mcp` says that Brewless MCP serves the skills to every client (BL-570):** over the Skills extension, and otherwise as resources at `skill://<skill>/SKILL.md`.
