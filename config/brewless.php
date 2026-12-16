@@ -99,6 +99,11 @@ return [
         'secret_header' => 'X-Brewless-Edge',
         'host_header' => 'Cdn-Host',
 
+        // Names the header in which the edge sends the token of a private web container (`edge.private_origin`,
+        // X-Auth-Token at Scaleway). With the secret, both are taken off the request: the token says nothing
+        // about the visitor, and would otherwise keep every page off the edge.
+        'origin_token_header' => 'X-Brewless-Origin-Token',
+
         // How many entries the edge writes into X-Forwarded-For: bunny.net's
         // edge and its Origin Shield, which every pull zone Brewless manages
         // has. Addresses of the container's own network that the provider

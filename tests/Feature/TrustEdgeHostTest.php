@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Brewless\Laravel\Http\Middleware\TrustEdgeHost;
 use Brewless\Laravel\Tests\TestCase;
+use Illuminate\Support\Facades\Route;
 
 uses(TestCase::class);
 
@@ -194,3 +195,30 @@ test('the same secret given twice is one secret, and no secret at all is none', 
 
     expect(TrustEdgeHost::secrets())->toBe([]);
 });
+
+test('through the edge the token of a private container goes no further, and the page may be kept at the edge', function (): void {
+    Route::get('/token', fn (): string => (request()->headers->has('X-Auth-Token') || request()->server->has('HTTP_X_AUTH_TOKEN') ? 'token-visible' : 'token-gone').'|'.(request()->headers->has('X-Brewless-Origin-Token') ? 'marker-visible' : 'marker-gone'));
+
+    $this->get('/token', ['X-Brewless-Edge' => TestCase::EDGE_SECRET, 'Cdn-Host' => 'www.shop.example', 'X-Brewless-Origin-Token' => 'X-Auth-Token', 'X-Auth-Token' => 'scaleway-secret-key'])
+        ->assertSee('token-gone|marker-gone')
+        ->assertHeader('Cache-Control', 'max-age=0, public, s-maxage=3600');
+});
+
+test('only the edge says which header carries its token: without the secret, or naming a header it needs, nothing else is taken off', function (array $headers): void {
+    Route::get('/token', fn (): string => (request()->headers->has('X-Auth-Token') ? 'token-visible' : 'token-gone').'|'.(request()->headers->has('X-Brewless-Origin-Token') ? 'marker-visible' : 'marker-gone').'|'.request()->getHost());
+
+    $this->get('/token', [...$headers, 'X-Auth-Token' => 'a visitor\'s own'])
+        ->assertSee('token-visible|marker-gone')
+        ->assertHeader('Cache-Control', 'no-cache, private');
+})->with([
+    'no secret' => [['X-Brewless-Origin-Token' => 'X-Auth-Token']],
+    'wrong secret' => [['X-Brewless-Edge' => 'guess', 'X-Brewless-Origin-Token' => 'X-Auth-Token']],
+    'secret, no marker' => [['X-Brewless-Edge' => TestCase::EDGE_SECRET]],
+]);
+
+test('the edge cannot name a header the package needs further down as its token', function (string $named): void {
+    Route::get('/token', fn (): string => request()->headers->has($named) ? 'kept' : 'taken');
+
+    $this->get('/token', ['X-Brewless-Edge' => TestCase::EDGE_SECRET, 'Cdn-Host' => 'www.shop.example', 'X-Forwarded-For' => '203.0.113.7, 198.51.100.1, 198.51.100.2', 'X-Brewless-Origin-Token' => $named])
+        ->assertSee('kept');
+})->with(['Cdn-Host', 'cdn-host', 'X-Forwarded-For']);

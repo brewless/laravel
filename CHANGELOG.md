@@ -3,6 +3,11 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
+## 1.22.0 (2026-12-16)
+
+- **A private web container's pages are kept at the edge again (BL-582).** With `edge.private_origin` the edge sends Scaleway's token in `X-Auth-Token` on every request, Scaleway passes it on, and `CacheAtEdge` read it as a header that names the caller: since 1.14.3 no page of such an application was kept at the edge, and every visitor woke the container. The edge now names the header that carries its token in `X-Brewless-Origin-Token` (Brewless sets that on the pull zone on the next deploy), and `TrustEdgeHost` takes both off the request when it carries the edge secret. The edge writes the token over whatever a visitor sent in that header, so nothing of the visitor's is lost, and the token, a secret key, no longer reaches the application or its logs. Without the edge secret only the naming header goes, and it can never name `Cdn-Host`, `Host`, `Cookie`, an `X-Forwarded-*` or an `X-Brewless-*` header. The same in Laravel for Go and the Rust crate `brewless-laravel`.
+- **`brewless:sleep` asks the edge itself in production, or with `--live`.** Up to three pages it judged kept are fetched twice at `APP_URL`; a page whose second answer is not `CDN-Cache: HIT` is named, with the edge's `CDN-Cache` and `Cache-Control`, and fails `--strict`. Locally, without `--live`, nothing leaves the machine as before.
+
 ## 1.21.1 (2026-12-15)
 
 - **`brewless-sleep` walks an agent through every reason `brewless:sleep` gives.** A CSRF token in a modal, a newsletter form or a `csrf-token` meta tag, sending such a form with `fetch()` (Laravel 13; Laravel 12 still needs the token), `Route::withoutSession()`, a 302 to the login page left alone, a `?v=` from a hash of the content and never `filemtime()`, asking before changing a schedule, a page the command could not ask, and never touching `/_ops/*` or `POST /`. It names the new Brewless MCP prompt let_container_sleep.

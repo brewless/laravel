@@ -60,6 +60,17 @@ use Symfony\Component\HttpFoundation\Response;
  *
  * X-Forwarded-Proto is not believed instead: a visitor can write it, and the
  * package cannot tell whether Scaleway overwrote it.
+ *
+ * A private web container (`edge.private_origin`) is only called with a
+ * token, which the edge adds to every request (`X-Auth-Token` at Scaleway).
+ * Scaleway's front end checks it and passes it on, so it reached the
+ * application as a header that names a caller (CacheAtEdge::identifies()),
+ * and the edge kept no page at all (BL-582). The edge says in a header of its
+ * own which header carries the token (`X-Brewless-Origin-Token`); with the
+ * secret that header and the token are taken off the request. The edge
+ * writes the token over whatever a visitor sent in that header, so nothing of
+ * the visitor's is lost, and the token, a secret key, never reaches the
+ * application or its logs.
  */
 final class TrustEdgeHost
 {
@@ -68,6 +79,9 @@ final class TrustEdgeHost
 
     /** Networks only the provider's own front end and the container live in. */
     private const array CONTAINER_NETWORKS = ['100.64.0.0/10', '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '::1/128', 'fc00::/7', 'fe80::/10'];
+
+    /** A header the edge may name as the one that carries the origin token: a name, and none the edge needs further down. */
+    private const string TOKEN_HEADER = '/^(?!(?:cookie|host|cdn-host|x-forwarded-[a-z-]+|x-brewless-[a-z-]+)$)[A-Za-z][A-Za-z0-9-]{0,63}$/i';
 
     /** The container's own address at Scaleway: one name under the region's functions domain. */
     private const string CONTAINER_ADDRESS = '/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.functions\.fnc\.[a-z]{2}-[a-z]{3}\.scw\.cloud$/';
@@ -109,10 +123,31 @@ final class TrustEdgeHost
 
         $this->keepOnly($request, $fromEdge ? $this->visitorAddress($request, max(1, (int) config('brewless.edge.hops'))) : null);
 
+        $this->dropOriginToken($request, $fromEdge);
+
         // The secret has done its job; nothing further down needs to see it.
         $request->headers->remove((string) config('brewless.edge.secret_header'));
 
         return $next($request);
+    }
+
+    /**
+     * Take the token of a private web container off a request from the edge,
+     * and the header that names it off every request: only the edge may say
+     * which header is its own.
+     */
+    private function dropOriginToken(Request $request, bool $fromEdge): void
+    {
+        $marker = (string) config('brewless.edge.origin_token_header');
+        $named = $request->headers->get($marker);
+        $request->headers->remove($marker);
+
+        if (! $fromEdge || ! is_string($named) || preg_match(self::TOKEN_HEADER, $named) !== 1) {
+            return;
+        }
+
+        $request->headers->remove($named);
+        $request->server->remove('HTTP_'.strtoupper(str_replace('-', '_', $named)));
     }
 
     /**

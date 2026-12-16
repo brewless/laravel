@@ -16,9 +16,10 @@ A Brewless container is serverless: Scaleway stops it after 15 minutes without a
 php artisan brewless:sleep                       # every public page, with the edge's own verdict
 php artisan brewless:sleep --path=/ --path=/pricing
 php artisan brewless:sleep --strict              # fails when a page cannot be kept; for a hook or a pipeline
+php artisan brewless:sleep --live                # also asks the edge for a few kept pages (always on in production)
 ```
 
-It asks the application rather than reading it: each page is fetched through the application's own middleware, without cookies, as a first visitor would, and the answer is held against the rules of `CacheAtEdge`. Nothing leaves the machine and no container is woken.
+It asks the application rather than reading it: each page is fetched through the application's own middleware, without cookies, as a first visitor would, and the answer is held against the rules of `CacheAtEdge`. Locally nothing leaves the machine and no container is woken. In production (or with `--live`) up to three pages it judged kept are also asked twice at `APP_URL`; a page whose second answer is not `CDN-Cache: HIT` is named with what the edge said. Judged kept here but not kept live means something on the way changes the request: look at the headers the container gets, not at the page.
 
 **Run it where it counts.** A page can answer differently on a developer machine than it does live, and only the live answer decides what the edge keeps. The command says which environment answered; for production:
 
