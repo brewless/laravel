@@ -12,6 +12,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route as RoutingRoute;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
@@ -29,8 +30,9 @@ use Throwable;
  * This asks the application rather than reading it: every page is fetched
  * through the application's own middleware, without cookies, as a first
  * visitor would, and the answer is held against the rules of
- * Http\Middleware\CacheAtEdge. Nothing leaves the machine and no container is
- * woken; it is the same judgement the edge makes, made here.
+ * Http\Middleware\CacheAtEdge. It is the same judgement the edge makes, made
+ * here. In production (or with `--live`) a few of the pages judged kept are
+ * also asked at the edge itself, because only the live answer counts.
  *
  * Only GET routes without a required parameter are asked, and not those behind
  * an auth middleware: a page only a signed-in visitor sees is never kept at
@@ -49,12 +51,16 @@ final class SleepCommand extends Command
     /** Routes of tooling that no visitor asks for. */
     private const array NOT_A_PAGE = ['_ops', '_ignition', '_debugbar', 'telescope', 'horizon', 'pulse', 'sanctum', 'livewire', 'broadcasting'];
 
+    /** How many kept pages are asked at the edge itself. */
+    private const int LIVE_PAGES = 3;
+
     /** The shortest a schedule may repeat without keeping the worker awake all day. */
     private const int HOUR = 3600;
 
     protected $signature = 'brewless:sleep
         {--path=* : Only these addresses, such as / or /pricing}
-        {--strict : Fail when a page cannot be kept at the edge}';
+        {--strict : Fail when a page cannot be kept at the edge}
+        {--live : Also ask the edge for the pages judged kept (always on in production)}';
 
     protected $description = 'What keeps this application\'s container awake, page by page';
 
@@ -66,6 +72,11 @@ final class SleepCommand extends Command
         $this->settings($seconds);
 
         $pages = $this->pages($kernel);
+
+        if ($seconds > 0 && ($this->option('live') === true || app()->isProduction())) {
+            $pages['woken'] = [...$pages['woken'], ...$this->live($pages['kept_paths'])];
+        }
+
         $this->schedule($schedule);
         $this->files($pages['unversioned']);
 
@@ -112,11 +123,12 @@ final class SleepCommand extends Command
      * Every page, asked as a first visitor asks it, with the edge's own
      * verdict on the answer.
      *
-     * @return array{kept: int, woken: list<array{path: string, reason: string}>, unversioned: list<string>}
+     * @return array{kept: int, kept_paths: list<string>, woken: list<array{path: string, reason: string}>, unversioned: list<string>}
      */
     private function pages(Kernel $kernel): array
     {
         $kept = 0;
+        $keptPaths = [];
         $woken = [];
         $unversioned = [];
         $paths = $this->paths();
@@ -124,7 +136,7 @@ final class SleepCommand extends Command
         if ($paths === []) {
             $this->components->warn('No page to ask: this application has no GET route without a required parameter.');
 
-            return ['kept' => 0, 'woken' => [], 'unversioned' => []];
+            return ['kept' => 0, 'kept_paths' => [], 'woken' => [], 'unversioned' => []];
         }
 
         foreach ($paths as $path) {
@@ -164,6 +176,7 @@ final class SleepCommand extends Command
 
             if ($reason === null) {
                 $kept++;
+                $keptPaths[] = $path;
             } else {
                 $woken[] = ['path' => $path, 'reason' => $reason];
             }
@@ -188,7 +201,65 @@ final class SleepCommand extends Command
 
         $this->newLine();
 
-        return ['kept' => $kept, 'woken' => $woken, 'unversioned' => array_values(array_unique($unversioned))];
+        return ['kept' => $kept, 'kept_paths' => $keptPaths, 'woken' => $woken, 'unversioned' => array_values(array_unique($unversioned))];
+    }
+
+    /**
+     * Whether the edge really keeps what is judged kept here. A page can
+     * answer the edge differently than it answers this command: a header the
+     * edge or the provider adds on the way (the token of a private origin did,
+     * BL-582), a middleware that only runs behind a proxy. So a few of the
+     * kept pages are asked twice at the application's own address, and the
+     * second answer has to come from the edge (`CDN-Cache: HIT`).
+     *
+     * @param  list<string>  $paths
+     * @return list<array{path: string, reason: string}>
+     */
+    private function live(array $paths): array
+    {
+        $asked = array_slice($paths, 0, self::LIVE_PAGES);
+
+        if ($asked === []) {
+            return [];
+        }
+
+        $missed = [];
+        $seen = 0;
+
+        foreach ($asked as $path) {
+            try {
+                Http::withHeaders(['Accept' => 'text/html'])->timeout(15)->get($this->base().$path);
+                $second = Http::withHeaders(['Accept' => 'text/html'])->timeout(15)->get($this->base().$path);
+            } catch (Throwable) {
+                continue;
+            }
+
+            $verdict = strtoupper(trim((string) $second->header('CDN-Cache')));
+
+            if ($verdict === '') {
+                continue;
+            }
+
+            $seen++;
+
+            if ($verdict !== 'HIT') {
+                $control = trim((string) $second->header('Cache-Control'));
+                $missed[] = ['path' => $path, 'reason' => 'judged kept here, but the edge did not keep it live (CDN-Cache: '.$verdict.($control === '' ? '' : ', Cache-Control: '.$control).')'];
+            }
+        }
+
+        $this->components->twoColumnDetail(
+            'Asked at the edge',
+            $seen === 0 ? '<fg=yellow>no answer from an edge on '.$this->base().'</>' : ($missed === [] ? '<fg=green>'.$seen.' of '.$seen.' kept</>' : '<fg=yellow>'.($seen - count($missed)).' of '.$seen.' kept</>'),
+        );
+
+        foreach ($missed as $page) {
+            $this->line('  <fg=yellow>'.$page['path'].'</> — '.$page['reason']);
+        }
+
+        $this->newLine();
+
+        return $missed;
     }
 
     /**
@@ -403,7 +474,7 @@ final class SleepCommand extends Command
     }
 
     /**
-     * @param  array{kept: int, woken: list<array{path: string, reason: string}>, unversioned: list<string>}  $pages
+     * @param  array{kept: int, kept_paths: list<string>, woken: list<array{path: string, reason: string}>, unversioned: list<string>}  $pages
      */
     private function verdict(array $pages, int $seconds): int
     {

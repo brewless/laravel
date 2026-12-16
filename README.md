@@ -167,7 +167,11 @@ answers the next request for that address itself. That is the case when:
   header names the caller when its name holds `auth`, `token`, `api-key`,
   `apikey`, `secret`, `session`, `signature`, `tenant` or `xsrf` (`X-Api-Key`,
   `X-Auth-Token`, `X-XSRF-TOKEN`, `Proxy-Authorization`, …), and so do
-  `X-Requested-With` and `X-Inertia`;
+  `X-Requested-With` and `X-Inertia`. The token the edge sends a private web
+  container (`edge.private_origin`, `X-Auth-Token` at Scaleway) is not the
+  visitor's: the edge names its header in `X-Brewless-Origin-Token`, and with
+  the edge secret both are taken off the request before the application sees
+  them;
 - the answer is a 200, 301, 308, 404 or 410, sets no cookie, and started no
   session. A 404 is kept for 60 seconds at most: an address that is not there
   yet may be there a minute later;
@@ -282,9 +286,15 @@ the files your pages name without a `?v=`, which the edge fetches from the
 container instead of the storage zone, and the scheduled work that repeats
 within the hour and wakes the worker that often.
 
-Nothing leaves the machine and no container is woken by it. `--path=/pricing`
-limits it to the pages you name, and `--strict` makes it fail when a page
-cannot be kept, for a hook or a pipeline.
+Locally nothing leaves the machine and no container is woken by it.
+`--path=/pricing` limits it to the pages you name, and `--strict` makes it
+fail when a page cannot be kept, for a hook or a pipeline.
+
+In production, or with `--live`, it also asks the edge itself: up to three
+of the pages it judged kept are fetched twice at `APP_URL`, and the second
+answer has to say `CDN-Cache: HIT`. A page the edge did not keep is named
+with what the edge answered, because a header added on the way can make the
+live answer differ from the one asked here.
 
 A page can answer differently on a developer machine than it does live, and
 only the live answer decides what the edge keeps, so the command says which

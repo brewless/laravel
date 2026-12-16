@@ -7,6 +7,7 @@ use Illuminate\Console\Application as ConsoleApplication;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Route;
 
 uses(TestCase::class);
@@ -180,4 +181,27 @@ test('a cookie one page queued is not laid on the pages after it', function (): 
 
     expect($output)->toContain('1 of 2 pages')
         ->and($output)->not->toContain('it sets a cookie');
+});
+
+test('with --live it asks the edge, and says when a page judged kept here is not kept live (BL-582)', function (string $verdict, string $expected): void {
+    config(['app.url' => 'https://www.shop.example']);
+    Http::fake(['www.shop.example/*' => Http::response('page', 200, ['CDN-Cache' => $verdict, 'Cache-Control' => 'no-cache, private'])]);
+
+    $code = Artisan::call('brewless:sleep', ['--path' => ['/page'], '--live' => true, '--strict' => true]);
+    $output = Artisan::output();
+
+    expect($output)->toContain($expected)
+        ->and($code)->toBe($verdict === 'MISS' ? 1 : 0);
+    Http::assertSent(fn ($request): bool => $request->url() === 'https://www.shop.example/page' && ! $request->hasHeader('Cookie'));
+})->with([
+    'kept live' => ['HIT', '1 of 1 kept'],
+    'not kept live' => ['MISS', 'judged kept here, but the edge did not keep it live (CDN-Cache: MISS, Cache-Control: no-cache, private)'],
+]);
+
+test('without --live, outside production, nothing leaves the machine', function (): void {
+    Http::fake();
+
+    sleepRun(['/page']);
+
+    Http::assertNothingSent();
 });
