@@ -67,7 +67,7 @@ release:
 ```
 
 - The whole table replaces the one before. At most 10,000 rules; status 301 (default), 302, 307 or 308. A `from` ending in `*` is a prefix, the longest one wins. Nothing under `/_ops`, `/.well-known` or `/_brewless`.
-- A whole old domain that moved goes in `redirect_domains` of the environment instead (next to `domains`, at most 4), answered by the edge for every path.
+- A whole old domain that moved goes in `redirect_domains` of the environment instead (next to `domains`, at most 4), answered by the edge for every path. With `keep_path: true` the path and its query string go along (`?utm_source=…` survives).
 - `publish: false` does not take a table away: send `brewless:redirects --clear` first, and `brewless:mcp` with every server under `--except` (an empty set), while the door is still open.
 - `strip_trailing_slash: true` has the edge answer `/contact/` with a 301 to `/contact`. Only for an application whose own addresses have no slash at the end.
 
@@ -95,6 +95,7 @@ An AI client asks an MCP server `initialize` and `tools/list` at the start of ev
 - A GET or HEAD of any other path gets `unknown` from the edge, so a scanner's guesses never wake the container. `/_ops`, `/_brewless` and `/.well-known` always go through, as do POSTs.
 - **List every path the site serves**, the files in `public/` and the route paths of `edge.routes` included: a forgotten path is sent to `unknown` like a scanner's. Only for a site whose paths are known; never for an application with user-made addresses.
 - `edge.get_only: true` refuses every method but GET and HEAD at the edge (not for a site with forms, webhooks or an MCP server). `refuse` and `require_xhr` take at most 20 paths each.
+- Scanners also guess files in the site's own folders (`/images/cache.php`), which `only` lets through by prefix. `refuse: ['*.php']` refuses an extension in every folder with a 403; only for a site that serves no such file anywhere.
 
 ## The container's own address
 

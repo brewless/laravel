@@ -69,7 +69,7 @@ Scale-to-zero and cold starts are in the console under the environment, read fro
 
 When the organisation's Brewless MCP server is connected (see the `brewless-mcp` skill), it reads the live side that `brewless:sleep` cannot see, from bunny.net and Scaleway, never from the application.
 
-- `get_avoidable_wakeups` shows what woke the container over the last days: bots, scanners, uncacheable GETs, cookies that stop the edge, with the paths and how many awake seconds were avoidable.
+- `get_avoidable_wakeups` shows what woke the container over the last days: bots, scanners, uncacheable GETs, cookies that stop the edge, with the paths and how many awake seconds were avoidable. Scanner guesses that still get through are usually `*.php` in the site's own folders, past `edge.only` by its prefixes: `edge.refuse: ['*.php']` stops them at the edge (see the `brewless-edge-publishing` skill).
 - `get_savings_recommendations` names an environment whose `brewless.yml` has bot detection on every page (`bot_control_scope: everywhere`), with the setting that keeps it to the login and form paths.
 - `get_edge_recommendations` advises on the edge with evidence; `get_edge_cache_statistics` gives the hit ratio; `get_compute_usage` the time scaled to zero.
 - `get_scheduler_status` lists what wakes the worker on a schedule, without waking it. Avoid `get_worker_status` here: it wakes the worker itself.
