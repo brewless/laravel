@@ -3,9 +3,9 @@
 Versions follow [semantic versioning](https://semver.org): from 1.0 on, a
 route or a setting only changes in a major version.
 
-## Unreleased
+## 1.23.0 (2026-12-28)
 
-- **The edge can answer `server/discover`.** A client of the stateless protocol of MCP (2026-07-28) opens with `server/discover` instead of `initialize`, and that woke the container for every server of laravel/mcp 1.0 and up. `brewless:mcp` now sends what the server answers to it, and its lists as that protocol has them, under a key of their own (`stateless`) next to the answers it already sent. The server gives them through its own handler, asked as a client that names itself and as one that does not: when the answers differ they are left out with the reason, and the container keeps answering those clients. Also left out, with a warning, when everything together would pass 512 KB. Needs the Brewless release that takes `stateless`; one before it refuses the set, which fails the release command.
+- **The edge can answer `server/discover`.** A client of the stateless protocol of MCP (2026-07-28) opens with `server/discover` instead of `initialize`, and that woke the container for every server of laravel/mcp 1.0 and up. `brewless:mcp` now sends what the server answers to it, and its lists as that protocol has them, under a key of their own (`stateless`) next to the answers it already sent. The server gives them through its own handler, asked as a client that names itself and as one that does not: when the answers differ they are left out with the reason, and the container keeps answering those clients. Also left out, with a warning, when everything together would pass 512 KB. Needs the Brewless release of 28 December 2026.
 - **`brewless:mcp` leaves out a server with a skill that has `shouldRegister()`**, as it does for a tool, prompt or resource: the skill is in `resources/list`, which then differs per request.
 
 ## 1.22.1 (2026-12-21)
