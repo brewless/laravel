@@ -77,7 +77,7 @@ release:
 
 ## MCP discovery at the edge
 
-An AI client asks an MCP server `initialize` and `tools/list` at the start of every chat, each a POST that wakes the container. With `keep_pages` and `publish`, add `brewless:mcp` to `release` in `brewless.yml`: it asks every server registered with `Mcp::web()` for its answers and the edge script gives those itself. Tool calls, prompts and resources still reach the container.
+An AI client asks an MCP server `initialize` (or `server/discover`, in the stateless protocol of 2026-07-28) and `tools/list` at the start of every chat, each a POST that wakes the container. With `keep_pages` and `publish`, add `brewless:mcp` to `release` in `brewless.yml`: it asks every server registered with `Mcp::web()` for its answers and the edge script gives those itself. Tool calls, prompts and resources still reach the container.
 
 - A server whose answers differ per request (a tool with `shouldRegister()`) is left out with the reason.
 - `auth` per server decides whom the edge answers: `none`, `bearer` (any bearer token, also a made-up one, sees the tool list) or `jwt` (Passport). Override with `--auth=/mcp=jwt` or leave one out with `--except=/mcp/admin`. Ask the user before choosing `bearer` for a server whose tool names are not for strangers.

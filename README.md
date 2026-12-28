@@ -863,10 +863,12 @@ It finds every server registered with `Mcp::web()` (laravel/mcp 0.5 and up;
 a server for `Mcp::local()` has no address), and asks each one for
 `initialize`, `tools/list`, `prompts/list`, `resources/list` and
 `resources/templates/list` through the server's own code, in the release,
-without HTTP. The answers are sent as the server gave them: nothing is
-written by hand, so the edge answers what the server would. Calling a tool,
-reading a resource, getting a prompt and every other method still go to the
-container.
+without HTTP. A client of the stateless protocol of MCP (2026-07-28) asks
+`server/discover` instead of `initialize`: a server of laravel/mcp 1.0 and up
+is asked that and its lists in that form as well. The answers are sent as the
+server gave them: nothing is written by hand, so the edge answers what the
+server would. Calling a tool, reading a resource, getting a prompt and every
+other method still go to the container.
 
 ```
   /mcp ................................. bearer, 12 tools, 2 prompts, 1 resource
@@ -880,6 +882,10 @@ container.
 - The set replaces the one before, so a server that is gone is gone at the
   edge. An application without MCP servers clears it. The edge answers for
   20 servers at most.
+- The stateless answers go along only when they are the same for a client that
+  names itself and one that does not, and when everything together stays
+  under 512 KB. Otherwise the command says so and the container answers those
+  clients; the others keep their answer from the edge.
 - Without the edge key the servers are still asked, so one that breaks shows
   in test, and nothing is sent.
 
@@ -887,7 +893,7 @@ A server is left out, and the container keeps answering it, when its answers
 may differ per request or per hostname. Better no answer at the edge than a
 wrong one:
 
-- a tool, prompt or resource with `shouldRegister()`;
+- a tool, prompt, resource or skill with `shouldRegister()`;
 - different servers, or different authentication, on the same path on
   different hostnames;
 - another POST route that may answer on the path, such as `/mcp/admin` next

@@ -59,6 +59,9 @@ final readonly class EdgeClient
     /** MCP servers the edge answers for in one environment. */
     public const int MAX_MCP_SERVERS = 20;
 
+    /** The most the MCP servers may be together, in bytes as sent. */
+    public const int MAX_MCP_BYTES = 512 * 1024;
+
     /**
      * @param  list<int>  $retryMilliseconds  how long to wait before each try after the first
      */

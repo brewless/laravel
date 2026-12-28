@@ -33,6 +33,10 @@ use UnexpectedValueException;
  * Nothing is built by hand: each server gets a JSON-RPC `initialize` and
  * each list method through its own handler, in this process, without HTTP
  * and without middleware, and what it sends back is what the edge answers.
+ * A server that also speaks the stateless protocol of MCP (2026-07-28), where a
+ * client asks `server/discover` instead of `initialize`, is asked that and the
+ * lists in that form as well (STATELESS_CLIENTS).
+ *
  * Its page size is raised for that (PAGE), so every list fits on the one page
  * the edge answers; a server would otherwise give 15 and a cursor, and the
  * client would wake the container for the rest.
@@ -59,6 +63,21 @@ final readonly class McpDiscovery
 
     /** The page size a server gets while its lists are rendered. */
     public const int PAGE = 10_000;
+
+    /** What a client of the stateless protocol asks first, in the place of `initialize`. */
+    private const string DISCOVER = 'server/discover';
+
+    /**
+     * What the clients that ask in the stateless protocol say of themselves. Every request carries it there,
+     * so an answer may depend on it: a server that does not answer all of these the same is left to the container.
+     */
+    private const array STATELESS_CLIENTS = [
+        ['capabilities' => [], 'info' => null],
+        [
+            'capabilities' => ['roots' => ['listChanged' => true], 'sampling' => ['tools' => []], 'elicitation' => ['form' => [], 'url' => []], 'extensions' => ['io.modelcontextprotocol/ui' => ['mimeTypes' => ['text/html;profile=mcp-app']]]],
+            'info' => ['name' => 'brewless:mcp', 'version' => '1.0.0'],
+        ],
+    ];
 
     /** JSON-RPC's "method not found": the server does not have the list. */
     private const int METHOD_NOT_FOUND = -32601;
@@ -101,7 +120,7 @@ final readonly class McpDiscovery
      *
      * @param  array<string, string>  $auth  path => none, bearer or jwt, over what the route's middleware says
      * @param  list<string>  $except  paths to leave out
-     * @return list<array{path: string, auth: string|null, server: array<string, mixed>|null, counts: array{tools: int, prompts: int, resources: int}, skipped: string|null}>
+     * @return list<array{path: string, auth: string|null, server: array<string, mixed>|null, counts: array{tools: int, prompts: int, resources: int}, skipped: string|null, stateless_skipped: string|null}>
      */
     public function discover(array $auth = [], array $except = []): array
     {
@@ -195,7 +214,7 @@ final readonly class McpDiscovery
     /**
      * @param  list<array{route: Route, server: class-string<Server>}>  $routes
      * @param  list<Route>  $posts
-     * @return array{path: string, auth: string|null, server: array<string, mixed>|null, counts: array{tools: int, prompts: int, resources: int}, skipped: string|null}
+     * @return array{path: string, auth: string|null, server: array<string, mixed>|null, counts: array{tools: int, prompts: int, resources: int}, skipped: string|null, stateless_skipped: string|null}
      */
     private function entry(string $path, array $routes, array $posts, ?string $auth, bool $except): array
     {
@@ -250,6 +269,10 @@ final readonly class McpDiscovery
         $server['initialize'] = $answers['initialize'];
         $server['results'] = (object) $answers['results'];
 
+        if ($answers['stateless'] !== null) {
+            $server['stateless'] = $answers['stateless'];
+        }
+
         return [
             'path' => $path,
             'auth' => $auth,
@@ -260,6 +283,7 @@ final readonly class McpDiscovery
                 'resources' => self::count($answers['results'], 'resources/list', 'resources') + self::count($answers['results'], 'resources/templates/list', 'resourceTemplates'),
             ],
             'skipped' => null,
+            'stateless_skipped' => $answers['stateless_skipped'],
         ];
     }
 
@@ -532,7 +556,7 @@ final readonly class McpDiscovery
      * the application's listeners do not hear these.
      *
      * @param  class-string<Server>  $class
-     * @return array{protocol_versions: list<string>, initialize: stdClass, results: array<string, stdClass>}
+     * @return array{protocol_versions: list<string>, initialize: stdClass, results: array<string, stdClass>, stateless: stdClass|null, stateless_skipped: string|null}
      */
     private function render(string $class): array
     {
@@ -547,7 +571,7 @@ final readonly class McpDiscovery
 
     /**
      * @param  class-string<Server>  $class
-     * @return array{protocol_versions: list<string>, initialize: stdClass, results: array<string, stdClass>}
+     * @return array{protocol_versions: list<string>, initialize: stdClass, results: array<string, stdClass>, stateless: stdClass|null, stateless_skipped: string|null}
      */
     private function answers(string $class): array
     {
@@ -570,10 +594,32 @@ final readonly class McpDiscovery
         }
 
         [$versions, $initialize] = self::initialize($server, $transport);
+        $results = self::lists($transport);
+
+        // Without the answers to the stateless protocol the edge still answers every other client.
+        try {
+            $stateless = self::stateless($server, $transport);
+            $skipped = null;
+        } catch (Throwable $exception) {
+            $stateless = null;
+            $skipped = $exception instanceof UnexpectedValueException ? $exception->getMessage() : 'it threw '.$exception::class.': '.$exception->getMessage();
+        }
+
+        return ['protocol_versions' => $versions, 'initialize' => $initialize, 'results' => $results, 'stateless' => $stateless, 'stateless_skipped' => $skipped];
+    }
+
+    /**
+     * The result of every list the server has, each on one page.
+     *
+     * @param  array<string, mixed>|null  $params
+     * @return array<string, stdClass>
+     */
+    private static function lists(McpTransport $transport, ?array $params = null): array
+    {
         $results = [];
 
         foreach (self::LIST_METHODS as $method) {
-            $answer = self::ask($transport, $method);
+            $answer = self::ask($transport, $method, $params);
 
             if (isset($answer->error) && $answer->error instanceof stdClass) {
                 if (($answer->error->code ?? null) === self::METHOD_NOT_FOUND) {
@@ -594,16 +640,70 @@ final readonly class McpDiscovery
             $results[$method] = $answer->result;
         }
 
-        return ['protocol_versions' => $versions, 'initialize' => $initialize, 'results' => $results];
+        return $results;
     }
 
     /**
-     * A tool, prompt or resource that decides per request whether it is there makes the lists differ per
+     * What the server answers in the stateless protocol: `discover`, its result for `server/discover`, and
+     * `results`, the lists as that protocol has them (with `resultType` and the cache hints). Null for a server
+     * that does not speak it (laravel/mcp before 1.0). Asked once per version the server takes and per client of
+     * STATELESS_CLIENTS, and only when every answer is the same is it one the edge may give anybody.
+     */
+    private static function stateless(Server $server, McpTransport $transport): ?stdClass
+    {
+        $versions = method_exists($server, 'createContext') ? array_filter((array) $server->createContext()->supportedProtocolVersions, is_string(...)) : [];
+        $answers = [];
+
+        foreach ($versions as $version) {
+            foreach (self::STATELESS_CLIENTS as $client) {
+                $answers[] = self::statelessAnswers($transport, $version, $client['capabilities'], $client['info']);
+            }
+        }
+
+        if (count(array_unique(array_map(json_encode(...), $answers))) > 1) {
+            throw new UnexpectedValueException('its answers depend on the client that asks');
+        }
+
+        return $answers[0] ?? null;
+    }
+
+    /**
+     * @param  array<string, mixed>  $capabilities
+     * @param  array<string, string>|null  $info
+     */
+    private static function statelessAnswers(McpTransport $transport, string $version, array $capabilities, ?array $info): ?stdClass
+    {
+        $params = ['_meta' => [
+            'io.modelcontextprotocol/protocolVersion' => $version,
+            'io.modelcontextprotocol/clientCapabilities' => (object) $capabilities,
+        ] + ($info === null ? [] : ['io.modelcontextprotocol/clientInfo' => $info])];
+
+        $answer = self::ask($transport, self::DISCOVER, $params);
+
+        if (isset($answer->error) && $answer->error instanceof stdClass) {
+            if (($answer->error->code ?? null) === self::METHOD_NOT_FOUND) {
+                return null;
+            }
+
+            throw new UnexpectedValueException('it answers '.self::DISCOVER.' with an error: '.self::message($answer->error));
+        }
+
+        $discover = $answer->result ?? null;
+
+        if (! $discover instanceof stdClass || ! is_array($discover->supportedVersions ?? null) || ! in_array($version, $discover->supportedVersions, true)) {
+            throw new UnexpectedValueException('its answer to '.self::DISCOVER.' does not name '.$version.' in supportedVersions');
+        }
+
+        return (object) ['discover' => $discover, 'results' => (object) self::lists($transport, $params)];
+    }
+
+    /**
+     * A tool, prompt, resource or skill that decides per request whether it is there makes the lists differ per
      * request, and the edge would give one caller's list to every caller.
      */
     private static function refuseWhatVaries(Server $server): void
     {
-        foreach (['tools', 'prompts', 'resources'] as $property) {
+        foreach (['tools', 'prompts', 'resources', 'skills'] as $property) {
             if (! property_exists($server, $property)) {
                 continue;
             }
@@ -715,6 +815,6 @@ final readonly class McpDiscovery
      */
     private static function skipped(string $path, string $reason, ?string $auth = null): array
     {
-        return ['path' => $path, 'auth' => $auth, 'server' => null, 'counts' => ['tools' => 0, 'prompts' => 0, 'resources' => 0], 'skipped' => $reason];
+        return ['path' => $path, 'auth' => $auth, 'server' => null, 'counts' => ['tools' => 0, 'prompts' => 0, 'resources' => 0], 'skipped' => $reason, 'stateless_skipped' => null];
     }
 }

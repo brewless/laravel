@@ -6,7 +6,10 @@ use Brewless\Laravel\Tests\Mcp\AdminServer;
 use Brewless\Laravel\Tests\Mcp\BigServer;
 use Brewless\Laravel\Tests\Mcp\BrokenServer;
 use Brewless\Laravel\Tests\Mcp\LogsCalls;
+use Brewless\Laravel\Tests\Mcp\LongServer;
+use Brewless\Laravel\Tests\Mcp\PickyServer;
 use Brewless\Laravel\Tests\Mcp\ShopServer;
+use Brewless\Laravel\Tests\Mcp\SkilledServer;
 use Brewless\Laravel\Tests\TestCase;
 use Composer\InstalledVersions;
 use Illuminate\Http\Client\Factory;
@@ -85,7 +88,7 @@ test('brewless:mcp sends exactly what the server answers for its tool, prompt an
         && $request->url() === 'https://acme.brewless.eu/api/runtime/edge/mcp'
         && $request->hasHeader('X-Brewless-Signature')
         && $request->header('X-Brewless-Environment') === ['01k9edgeenvironment00000001']
-        && $request->body() === '{"servers":[{'
+        && str_starts_with($request->body(), '{"servers":[{'
             .'"path":"/mcp",'
             .'"auth":"none",'
             .'"protocol_versions":["2025-11-25","2025-06-18","2025-03-26"],'
@@ -95,7 +98,10 @@ test('brewless:mcp sends exactly what the server answers for its tool, prompt an
             .'"prompts/list":{"prompts":[{"name":"greeting","title":"Greeting","description":"Greets a customer by name.","arguments":[{"name":"name","description":"Who to greet","required":true}]}]},'
             .'"resources/list":{"resources":[{"name":"catalogue","title":"Catalogue","description":"Every product of the shop.","mimeType":"text/markdown","uri":"shop://catalogue"}]},'
             .'"resources/templates/list":{"resourceTemplates":[]}'
-            .'}}]}');
+            .'},'
+            .'"stateless":{'
+            .'"discover":{"resultType":"complete","ttlMs":0,"cacheScope":"private","supportedVersions":["2026-07-28"],"capabilities":{"tools":{"listChanged":false},"resources":{"listChanged":false},"prompts":{"listChanged":false}},"instructions":"Search the shop and greet its customers.","_meta":{"io.modelcontextprotocol/serverInfo":{"name":"Shop","version":"1.2.0"}}},'
+            .'"results":{"tools/list":{"resultType":"complete","ttlMs":0,"cacheScope":"private","tools":[{"name":"search-products",'));
 })->skip(
     // The answers are laravel/mcp's own and change with it (1.0 to 1.2 add resultType, cache hints and
     // _meta for every client). The test below holds for every version: it asks the server over HTTP.
@@ -133,6 +139,87 @@ test('what the edge answers is what the server answers over HTTP', function (): 
         expect($ask('initialize', ['protocolVersion' => $supported, 'capabilities' => new stdClass])->protocolVersion)->toBe($supported);
     }
 });
+
+/** Whether the laravel/mcp under test speaks the stateless protocol (from 1.0). */
+function mcpIsStateless(): bool
+{
+    return class_exists('Laravel\\Mcp\\Server\\Methods\\Discover');
+}
+
+/**
+ * A request of the stateless protocol to /mcp over HTTP, as a client sends it.
+ *
+ * @param  array<string, mixed>  $meta
+ */
+function statelessMcp(string $method, string $version, array $meta = []): stdClass
+{
+    $response = test()->postJson('/mcp', ['jsonrpc' => '2.0', 'id' => 7, 'method' => $method, 'params' => ['_meta' => [
+        'io.modelcontextprotocol/protocolVersion' => $version,
+        'io.modelcontextprotocol/clientCapabilities' => new stdClass,
+        ...$meta,
+    ]]], ['Accept' => 'application/json, text/event-stream', 'MCP-Protocol-Version' => $version, 'Mcp-Method' => $method]);
+    $response->assertOk();
+
+    return json_decode((string) $response->getContent(), false, 512, JSON_THROW_ON_ERROR)->result;
+}
+
+test('server/discover and the lists of the stateless protocol are what the server answers over HTTP', function (): void {
+    Mcp::web('/mcp', ShopServer::class);
+
+    $this->artisan('brewless:mcp')->assertExitCode(0);
+
+    $stateless = sentMcpServers()[0]->stateless;
+    $info = ['io.modelcontextprotocol/clientInfo' => ['name' => 'shop-client', 'version' => '1']];
+
+    expect($stateless->discover->supportedVersions)->not->toBeEmpty()
+        ->and(array_keys((array) $stateless->results))->toBe(['tools/list', 'prompts/list', 'resources/list', 'resources/templates/list']);
+
+    foreach ($stateless->discover->supportedVersions as $version) {
+        expect(json_encode($stateless->discover))->toBe(json_encode(statelessMcp('server/discover', $version, $info)));
+
+        foreach ((array) $stateless->results as $method => $result) {
+            expect(json_encode($result))->toBe(json_encode(statelessMcp($method, $version, $info)), $method);
+        }
+    }
+})->skip(fn (): bool => ! mcpIsStateless(), 'laravel/mcp before 1.0 has no stateless protocol.');
+
+test('a server that does not speak the stateless protocol sends nothing for it, without a word', function (): void {
+    Mcp::web('/mcp', ShopServer::class);
+
+    $this->artisan('brewless:mcp')->doesntExpectOutputToContain('stateless')->assertExitCode(0);
+
+    expect(sentMcpServers()[0])->not->toHaveProperty('stateless');
+})->skip(mcpIsStateless(...), 'laravel/mcp 1.0 and up speaks it.');
+
+test('stateless answers that depend on the client stay with the container, the others go to the edge', function (): void {
+    Mcp::web('/mcp', PickyServer::class);
+
+    $this->artisan('brewless:mcp')
+        ->expectsOutputToContain('the stateless protocol is left to the container: its answers depend on the client that asks')
+        ->assertExitCode(0);
+
+    expect(sentMcpServers()[0])->not->toHaveProperty('stateless')->toHaveProperty('results');
+})->skip(fn (): bool => ! mcpIsStateless(), 'laravel/mcp before 1.0 has no stateless protocol.');
+
+test('answers too large to go along twice are sent without those of the stateless protocol', function (): void {
+    Mcp::web('/mcp', LongServer::class);
+
+    $this->artisan('brewless:mcp')
+        ->expectsOutputToContain('more than 512 KB together')
+        ->assertExitCode(0);
+
+    expect(sentMcpServers()[0])->not->toHaveProperty('stateless')->toHaveProperty('initialize');
+})->skip(fn (): bool => ! mcpIsStateless(), 'laravel/mcp before 1.0 has no stateless protocol.');
+
+test('a server with a skill that decides per request whether it is there is left out', function (): void {
+    Mcp::web('/skills', SkilledServer::class);
+
+    $this->artisan('brewless:mcp')
+        ->expectsOutputToContain('SometimesSkill decides per request whether it is there (shouldRegister)')
+        ->assertExitCode(0);
+
+    expect(sentMcpServers())->toBe([]);
+})->skip(fn (): bool => ! class_exists('Laravel\\Mcp\\Server\\Skill'), 'laravel/mcp before 1.3 has no skills.');
 
 test('a route without authentication is none, sanctum or middleware it does not know is bearer, passport is jwt with the public key', function (): void {
     config(['passport.public_key' => str_replace("\n", '\\n', MCP_PUBLIC_KEY)]);

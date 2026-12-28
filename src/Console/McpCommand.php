@@ -66,6 +66,10 @@ final class McpCommand extends Command
             }
 
             $this->components->twoColumnDetail($entry['path'], $entry['auth'].', '.self::counts($entry['counts']));
+
+            if ($entry['stateless_skipped'] !== null) {
+                $this->line('  <fg=yellow>'.$entry['path'].'</> the stateless protocol is left to the container: '.$entry['stateless_skipped']);
+            }
         }
 
         $servers = array_values(array_filter(array_column($found, 'server'), is_array(...)));
@@ -73,6 +77,12 @@ final class McpCommand extends Command
         if (count($servers) > EdgeClient::MAX_MCP_SERVERS) {
             $this->components->warn('The edge answers for '.EdgeClient::MAX_MCP_SERVERS.' MCP servers at most; left out: '.implode(', ', array_column(array_slice($servers, EdgeClient::MAX_MCP_SERVERS), 'path')).'.');
             $servers = array_slice($servers, 0, EdgeClient::MAX_MCP_SERVERS);
+        }
+
+        // The lists go along twice, once per protocol: rather without the second than refused, which stops the release.
+        if (array_filter($servers, static fn (array $server): bool => isset($server['stateless'])) !== [] && self::bytes($servers) > EdgeClient::MAX_MCP_BYTES) {
+            $this->components->warn('The answers are more than '.intdiv(EdgeClient::MAX_MCP_BYTES, 1024).' KB together; those to the stateless protocol (server/discover) are left to the container.');
+            $servers = array_map(static fn (array $server): array => array_diff_key($server, ['stateless' => true]), $servers);
         }
 
         if (! $edge->configured()) {
@@ -99,6 +109,16 @@ final class McpCommand extends Command
             : 'Brewless lets the edge answer the discovery of '.count($servers).' MCP '.(count($servers) === 1 ? 'server' : 'servers')).': operation '.$operation.'.');
 
         return self::SUCCESS;
+    }
+
+    /**
+     * How large the servers are as EdgeClient sends them.
+     *
+     * @param  list<array<string, mixed>>  $servers
+     */
+    private static function bytes(array $servers): int
+    {
+        return strlen(json_encode(['servers' => $servers], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
     /**
